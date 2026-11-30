@@ -52,9 +52,39 @@ const hub = new Hub({
     win?.webContents.send('hub-event', { type, data });
     if (type === 'paired') notifyOnce('Phone connected', `${data.name} is now linked to this PC.`);
     if (type === 'notify') notifyOnce(data.title || `From ${data.from}`, data.text || '');
+    if (type === 'inbox') notifyOnce(`From ${data.from}`, data.text.slice(0, 200));
     if (type === 'devices' || type === 'paired') updateTray();
   },
 });
+// ------------------------------------------------------------ Windows firewall (the usual reason a phone cannot reach the PC)
+const { execFile } = require('node:child_process');
+const ps = (cmd) => new Promise((res) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 20000 }, (err, out) => res(err ? null : String(out))));
+async function firewallCheck() {
+  if (process.platform !== 'win32') return { ok: true, rules: [] };
+  const exe = process.execPath.replace(/'/g, "''");
+  const out = await ps(`Get-NetFirewallApplicationFilter -Program '${exe}' -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled -eq 'True' } | Select-Object @{n='a';e={[string]$_.Action}},@{n='p';e={[string]$_.Profile}} | ConvertTo-Json -Compress`);
+  const profile = await ps('(Get-NetConnectionProfile | Select-Object -ExpandProperty NetworkCategory | ForEach-Object { [string]$_ }) -join ","');
+  if (out == null) return { ok: null, rules: [], profile: (profile || '').trim() };
+  let rules = [];
+  try { const j = JSON.parse(out || '[]'); rules = Array.isArray(j) ? j : [j]; } catch { /* none */ }
+  const blocked = rules.some((r) => r.a === 'Block');
+  const allowAll = rules.some((r) => r.a === 'Allow' && /Any|Public/.test(r.p));
+  const allowPrivate = rules.some((r) => r.a === 'Allow');
+  const isPublic = /Public/.test(profile || '');
+  return { ok: !blocked && (allowAll || (allowPrivate && !isPublic)), blocked, rules, profile: (profile || '').trim() };
+}
+/** Removes block rules for Lessn and allows it on every network type. Windows asks for admin rights once. */
+async function firewallFix() {
+  if (process.platform !== 'win32') return { ok: true };
+  const exe = process.execPath;
+  const script = [
+    `netsh advfirewall firewall delete rule name=all program="${exe}"`,
+    `netsh advfirewall firewall add rule name="Lessn" dir=in action=allow program="${exe}" enable=yes profile=any`,
+  ].join(' & ');
+  const arg = script.replace(/'/g, "''");
+  await ps(`Start-Process -FilePath cmd.exe -ArgumentList '/c ${arg}' -Verb RunAs -WindowStyle Hidden -Wait`);
+  return firewallCheck();
+}
 function notifyOnce(title, body) { if (Notification.isSupported()) new Notification({ title, body, icon: paths.icon }).show(); }
 
 // ------------------------------------------------------------ window
@@ -117,7 +147,11 @@ const DESKTOP_ONLY = {
   hubPairCode: () => hub.pairCode(),
   hubNewCode: () => { hub.newCode(); return hub.pairCode(); },
   hubUnpair: ({ id }) => hub.unpair(id),
-  hubLocalToken: () => ({ token: store.get('localToken'), base: `http://127.0.0.1:${require('./hub').PORT}` }),
+  hubLocalToken: () => ({ token: store.get('localToken'), base: `http://127.0.0.1:${hub.port || require('./hub').PORT}` }),
+  hubRelay: (o) => hub.setRelay(o || {}),
+  hubSendText: ({ id, text }) => hub.sendText(id, text),
+  firewallCheck: () => firewallCheck(),
+  firewallFix: () => firewallFix(),
   hubSetName: ({ name }) => { store.set('pcName', String(name || '').slice(0, 60)); updateTray(); },
   chooseSharedDir: async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], defaultPath: hub.sharedDir });
@@ -208,7 +242,7 @@ app.whenReady().then(() => {
   hub.start();
   // a previous Lessn version wrote reminders: re-arm them
   native.schedule({ events: store.get('events') || [] });
-  powerMonitor.on('resume', () => win?.webContents.send('hub-event', { type: 'resume' }));
+  powerMonitor.on('resume', () => { hub.relay.restart(); win?.webContents.send('hub-event', { type: 'resume' }); });
   // clean old cached downloads (older than 3 days)
   try {
     for (const d of fs.readdirSync(paths.cache)) {

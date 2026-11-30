@@ -4,12 +4,20 @@ Lessn is an unofficial Android and Windows app for WebUntis. It shows your timet
 
 ## Install the APK (easy way)
 
-1. Copy `Lessn-4.0.3.apk` to your phone, or download it from GitHub on the phone.
+1. Copy `Lessn-4.1.0.apk` to your phone, or download it from GitHub on the phone.
 2. Tap it and allow installs from this source. If Play Protect warns, tap **More details → Install anyway**.
 3. If 1.0 is already installed, this installs over it and keeps your data.
 4. Open **Lessn**. Search for your school on the first screen, then sign in on the second.
 
 If the search can't find your school, tap **Enter the server manually** and type the server (e.g. `nessa.webuntis.com`, or paste the full URL) and the school login name (the `school=` value in that URL).
+
+## What's new in 4.1
+
+- **Phone ↔ PC from anywhere**: the phone and the PC no longer need the same Wi-Fi. On the phone: *Menu → PC → Connect over the internet* and type the internet code shown on the PC (e.g. `K7QD-M2X-P9FA`). Sync, PC files, uploads, the PC's AI, texts and the phone's shared folder then work over mobile data or another Wi-Fi. On the same Wi-Fi Lessn still connects directly (faster, big files).
+- **Fixed: the PC not connecting**: the installer and the PC's Phone page now repair the Windows Firewall (old "block" rules from a cancelled Windows question, and networks set to *Public*). If port 47900 is taken, the PC uses the next free one and phones find it by themselves. When the PC gets a new address, the phone finds it again.
+- **Texts and links between phone and PC**: send a text or link from one device and it shows up on the other right away (on the PC as a Windows notification).
+- **Focus timer**: Pomodoro blocks (25/5, 45/10, 50/10, 90/15) per subject, a notification when time is up (also with the screen off), daily goal, streak and a 7-day overview. It shows on Home while it runs and syncs to the PC.
+- **Recording fixes (4.0.3)**: Yes on "Record this lesson?" no longer closes the app; recording starts and stops by itself.
 
 ## What's new in 4.0
 
@@ -29,7 +37,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn in the browser
 
-`lessn-web/Lessn-Web-4.0.3.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
+`lessn-web/Lessn-Web-4.1.0.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
 - **Double-click `Lessn.html`**: runs in any browser (AI, calendar, themes…). Browsers block the WebUntis/IServ login when the file is opened directly.
 - **With the school login**: install [Node.js](https://nodejs.org), unzip, then start `start-windows.bat` (Windows) or `./start.sh` (Mac/Linux). Lessn opens at `http://localhost:8080`; phones in the same Wi-Fi can use the address shown in the window. The little server only passes requests on to your school (each browser gets its own login session) and stores nothing.
 - Not in the browser: recording, notifications while the tab is closed, Do Not Disturb, attendance check, IServ files, PC link.
@@ -37,7 +45,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn for Windows
 
-The installer is `lessn-desktop/Lessn-Setup-4.0.3.exe` (download it from GitHub on the PC).
+The installer is `lessn-desktop/Lessn-Setup-4.1.0.exe` (download it from GitHub on the PC).
 
 1. Run it. Windows SmartScreen may warn because the installer is not signed: click **More info → Run anyway**.
 2. Choose the folder and options: desktop shortcut, **Start with Windows (in the tray)** and **Allow phones in your network (firewall)** (asks for admin rights once; without it Windows asks the first time your phone connects — choose *Private networks*).
@@ -46,13 +54,16 @@ The installer is `lessn-desktop/Lessn-Setup-4.0.3.exe` (download it from GitHub 
 
 **Closing the window keeps Lessn running** in the hidden icons of the taskbar (so your phone can reach the PC and reminders still pop up). Right-click the tray icon → **Quit Lessn** to close it completely. Uninstall it in Windows Settings → Apps.
 
-### Phone ↔ PC (both in the same Wi-Fi)
-- **Pair**: on the phone *Menu → PC → Search for my PC* (or type the address shown on the PC), then the code from the PC's **Phone** page.
+### Phone ↔ PC (same Wi-Fi or over the internet)
+- **Pair on the same Wi-Fi**: on the phone *Menu → PC → Search for my PC* (or type the address shown on the PC), then the 6-digit code from the PC's **Phone** page.
+- **Pair from another network**: on the phone *Menu → PC → Connect over the internet*, then the longer internet code from the PC's **Phone** page (valid for 10 minutes).
 - **Sync**: homework, notes, done-marks, AI chats, lesson summaries, study plans, grades and settings sync automatically (last change wins; layout settings stay per device). Logins and AI keys too, unless you turn that off.
 - **PC files on the phone**: the PC shares the folder `Documents\Lessn` (change it on the PC's Phone page). On the phone you can browse it, open files in the viewer, upload photos, camera shots, files and scans, make folders, rename and delete. Also reachable from **Files → PC**.
 - **Phone files on the PC**: on the phone choose *Share a folder with the PC* (e.g. Download or DCIM). The PC's Phone page then shows that folder: open files, send files to the phone, delete. This works while Lessn is open on the phone.
 - **Local AI (free, private, no internet)**: install [Ollama](https://ollama.com/download/windows) on the PC, then on the PC's Phone page download a model (Gemma 3 4B, Qwen 3 8B, Llama 3.2 3B, Qwen 2.5 VL or any other) and tap **Use it as an AI helper**. On the phone tap **Use the PC's AI** on the PC page. It then appears as "Lessn PC (local AI)" in AI helpers and can be the default or a backup.
-- The link uses your local network only (port 47900, discovery on UDP 47901), protected by a pairing code and a private token per phone.
+- On the same Wi-Fi the link is direct (port 47900, discovery on UDP 47901), protected by a pairing code and a private token per phone.
+- Over the internet the messages go through a public relay ([ntfy.sh](https://ntfy.sh), or your own ntfy server: PC → Phone page → Relay server). Everything is end-to-end encrypted (AES-256-GCM) with a key only your PC and your phones know; the relay only sees random topic names and encrypted bytes. Files up to 14 MB work over the internet; use the same Wi-Fi for bigger ones. The phone answers the PC while Lessn is open. The internet link can be turned off on the PC.
+- **PC not found?** Open the PC's Phone page: if Windows Firewall blocks Lessn, a *Fix it* button appears (asks for admin rights once). Or just use *Connect over the internet*.
 
 ### What is different on the PC
 Lessons are recorded on the phone; the PC only shows their summaries (Summaries in the sidebar). Voice messages in the messenger work on the PC. Do Not Disturb and the "Are you at school?" location check are phone-only. IServ notifications and lesson reminders show as Windows notifications while Lessn runs in the tray.

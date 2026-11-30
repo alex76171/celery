@@ -6,6 +6,7 @@ import { native } from './native.js';
 import { client as iservUiClient, refreshHub } from './iserv-ui.js';
 import { render, updateHeader } from './app.js';
 import { plannerEvents, recordAskEvents, applyHolidayNames, nameHolidaysWithAI } from './planner.js';
+import { focusEvents } from './focus.js';
 
 // ---------------------------------------------------------------- cache keys
 export function ownElement() {
@@ -341,6 +342,7 @@ export function buildEvents() {
     }
   }
   try { events.push(...plannerEvents(), ...recordAskEvents(days)); } catch (e) { console.warn(e); }
+  try { events.push(...focusEvents()); } catch (e) { console.warn(e); }
   return events.sort((a, b) => a.at - b.at);
 }
 

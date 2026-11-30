@@ -260,7 +260,9 @@ async function callClaude(c, { messages, system }) {
 }
 
 async function callOpenAICompatible(c, { messages, system, json }) {
-  const res = await fetch(`${c.base}/chat/completions`, {
+  // the PC's AI also works over the internet link (not only on the same Wi-Fi)
+  const doFetch = c.provider === 'pc' ? (await import('./link.js')).pcFetch : fetch;
+  const res = await doFetch(`${c.base}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json', ...(c.p.noKey && (!c.key || c.key === 'free') ? {} : { Authorization: `Bearer ${c.key}` }),
@@ -349,7 +351,7 @@ export async function listModels(provider, key, base) {
     items = p.models.map((id) => ({ id }));
   } else {
     const url = `${(provider === 'custom' ? base : provider === 'pc' ? pcBase() : p.base).replace(/\/+$/, '')}/models`;
-    const j = await jsonOf(await fetch(url, { headers: { Authorization: `Bearer ${key}` } }));
+    const j = await jsonOf(await (provider === 'pc' ? (await import('./link.js')).pcFetch : fetch)(url, { headers: { Authorization: `Bearer ${key}` } }));
     items = (j.data || j.models || []).map((m) => ({ id: m.id || m.name, name: m.name && m.name !== m.id ? m.name : '', pricing: m.pricing })).filter((m) => m.id);
     if (provider === 'openai') items = items.filter((m) => /^(gpt-|o\d|chatgpt)/.test(m.id) && !/(audio|realtime|transcribe|tts|image|search|embedding|instruct)/.test(m.id));
     if (provider === 'mistral') items = items.filter((m) => !/(embed|moderation|ocr|voxtral|transcribe)/.test(m.id));

@@ -26,6 +26,7 @@ import * as F from './features.js';
 import { renderLogin, bindLogin } from './login.js';
 import * as IS from './iserv-ui.js';
 import * as A from './assist.js';
+import * as FX from './focus.js';
 
 const DESK_NAV = [['today', 'Home', 'house'], ['week', 'Timetable', 'calendar-days'], ['calendar', 'Calendar', 'calendar-heart'], ['tasks', 'Homework', 'clipboard-list'], ['exams', 'Exams', 'graduation-cap'], ['ai', 'AI helper', 'sparkles'],
   ['iserv', 'IServ', 'school'], ['is-chat', 'Messenger', 'messages-square'], ['is-mail', 'E-Mail', 'mail'], ['is-files', 'Files', 'folders'], ['grades', 'Grades', 'award'], ['recorder', 'Summaries', 'audio-lines'], ['pc', 'Phone', 'smartphone'], ['more', 'Menu', 'layout-grid']];
@@ -262,6 +263,9 @@ function onClick(e) {
   if (!el) return;
   const d = el.dataset;
   if (d.act.startsWith('pc-') || d.act.startsWith('ph-')) { if (linkAction(d.act, d, el)) return; }
+  if (d.act === 'focus') { closeSheet(true); FX.openFocus(); return; }
+  if (d.act === 'fx-goal-edit') { FX.editFocusGoal(); return; }
+  if (d.act.startsWith('fx-') && FX.focusAction(d.act, d)) return;
   switch (d.act) {
     case 'tab': setView(d.view); break;
     case 'nav': closeSheet(true); if (d.view === 'is-room') break; setView(d.view, 'left'); break;
@@ -620,6 +624,7 @@ function boot() {
     if (S.view === 'recorder' || S.view === 'attendance') render();
     IS.resumePolling();
     P.handleLaunch();
+    FX.focusTick();
   });
   plugin('App')?.addListener('backButton', () => {
     if (!S.api) return;
@@ -646,7 +651,7 @@ async function phoneSignInCard() {
     try { c = await D.invoke('hubPairCode'); } catch { return; }
     let el = document.getElementById('phone-signin');
     if (!el) { el = document.createElement('div'); el.id = 'phone-signin'; el.className = 'phone-signin'; document.body.appendChild(el); }
-    el.innerHTML = `${icon('smartphone')}<div><b>${esc(t('Already use Lessn on your phone?'))}</b><small>${esc(t('On the phone: Menu → PC → Search for my PC, then enter'))}</small><span class="pair-code small">${esc(`${c.code.slice(0, 3)} ${c.code.slice(3)}`)}</span><small>${esc(t('Your login, homework and settings come over by themselves.'))}</small></div>`;
+    el.innerHTML = `${icon('smartphone')}<div><b>${esc(t('Already use Lessn on your phone?'))}</b><small>${esc(t('On the phone: Menu → PC → Search for my PC, then enter'))}</small><span class="pair-code small">${esc(`${c.code.slice(0, 3)} ${c.code.slice(3)}`)}</span>${c.internet ? `<small>${esc(t('Other network? Menu → PC → Connect over the internet:'))}</small><span class="pair-code small net">${esc(c.internet)}</span>` : ''}<small>${esc(t('Your login, homework and settings come over by themselves.'))}</small></div>`;
   };
   draw();
   setInterval(draw, 15000);

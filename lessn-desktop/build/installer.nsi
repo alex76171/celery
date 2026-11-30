@@ -69,7 +69,8 @@ SectionEnd
 
 Section "Allow phones in your network (firewall)" SecFirewall
   ; lets the Lessn app on your phone reach this PC (files, sync, local AI); asks for admin rights once
-  ExecShellWait "runas" "netsh" 'advfirewall firewall add rule name="Lessn" dir=in action=allow program="$INSTDIR\Lessn.exe" enable=yes profile=private' SW_HIDE
+  ; removes old "block" rules (made when the Windows firewall question was cancelled) and allows every network type
+  ExecShellWait "runas" "cmd.exe" '/c netsh advfirewall firewall delete rule name=all program="$INSTDIR\Lessn.exe" & netsh advfirewall firewall add rule name="Lessn" dir=in action=allow program="$INSTDIR\Lessn.exe" enable=yes profile=any' SW_HIDE
 SectionEnd
 
 Section "Uninstall"

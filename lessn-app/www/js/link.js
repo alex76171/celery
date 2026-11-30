@@ -7,39 +7,110 @@ import { openViewer } from './viewer.js';
 import { syncOnce, markAllForSync, onLocalChange, lastSync } from './sync.js';
 import { render, setView } from './app.js';
 import { photosToPdf, scanPhoto, bytesToB64 } from './docs.js';
+import { RelayLink, pairOverInternet, b64 as toB64, unb64 } from './relay.js';
 
 export const isDesktop = () => !!window.Capacitor?.isDesktop;
 const D = () => window.lessnDesktop;
 const CONF = 'lessn:pc';
 const conf = () => { try { return JSON.parse(localStorage.getItem(CONF) || 'null'); } catch { return null; } };
 const setConf = (c) => { if (c) localStorage.setItem(CONF, JSON.stringify(c)); else localStorage.removeItem(CONF); };
-const L = { status: null, online: false, files: null, path: '/', error: '', found: null, searching: false, phone: null, phonePath: '/', phoneFiles: null, phoneError: '', ai: null, pull: null, code: null, syncing: false };
+const L = { via: '', fw: null, inbox: [], status: null, online: false, files: null, path: '/', error: '', found: null, searching: false, phone: null, phonePath: '/', phoneFiles: null, phoneError: '', ai: null, pull: null, code: null, syncing: false };
 
 // ---------------------------------------------------------------- talking to the hub
 export const linked = () => !!conf()?.token;
-async function api(path, opts = {}) {
+// Wi-Fi first (fast, big files); if the PC is not on this network, the encrypted internet link takes over.
+let relayLink = null;
+let lanDownUntil = 0;
+function relay() {
+  const c = conf();
+  if (!c?.rid || !c.rkey || !c.id || c.self) return null;
+  if (!relayLink || relayLink.c.token !== c.token || relayLink.c.rid !== c.rid) {
+    relayLink?.stop();
+    relayLink = new RelayLink(c);
+    relayLink.onJob = (job) => handleJob(job, readShare(), true);
+  }
+  return relayLink;
+}
+const utf8B64 = (str) => toB64(new TextEncoder().encode(str));
+/** Low-level request to the PC: { status, headers, bytes, via }. */
+async function call(path, { method = 'GET', headers = {}, body, bodyB64, timeout, lanOnly = false } = {}) {
   const c = conf();
   if (!c) throw new Error(t('Not connected to a PC'));
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), opts.timeout || 20000);
-  let r;
-  try {
-    r = await fetch(c.base + path, { ...opts, signal: ctl.signal, headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
-  } catch { throw new Error(t('PC not reachable. Is Lessn running on the PC and are both on the same Wi-Fi?')); } finally { clearTimeout(timer); }
+  const canRelay = !lanOnly && !!relay();
+  const tryLan = c.base && (lanOnly || !canRelay || Date.now() > lanDownUntil);
+  if (tryLan) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeout || (canRelay ? (bodyB64 ? 120000 : 6000) : 20000));
+    try {
+      let r;
+      if (bodyB64 && hasNative()) {
+        const x = await native.raw({ url: c.base + path, method, headers: { Authorization: `Bearer ${c.token}`, ...headers }, bodyBase64: bodyB64, base64: true });
+        r = { status: x.status, headers: { 'content-type': x.contentType || '' }, bytes: unb64(x.data || '') };
+      } else {
+        const f = await fetch(c.base + path, { method, signal: ctl.signal, body: bodyB64 ? unb64(bodyB64) : body, headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json', ...headers } });
+        const h = {}; f.headers.forEach((v, k) => { h[k.toLowerCase()] = v; });
+        r = { status: f.status, headers: h, bytes: new Uint8Array(await f.arrayBuffer()) };
+      }
+      L.via = 'wifi';
+      return r;
+    } catch {
+      lanDownUntil = Date.now() + 60000;
+      if (!canRelay) { rediscover(); throw new Error(t('PC not reachable. Is Lessn running on the PC? On another network, connect again with the internet code.')); }
+      rediscover();
+    } finally { clearTimeout(timer); }
+  }
+  const r = await relay().request(path, { method, headers: { 'Content-Type': 'application/json', ...headers }, bodyB64: bodyB64 || (body ? utf8B64(body) : ''), timeout: timeout && timeout > 45000 ? timeout : 45000, sharing: !!readShare() });
+  L.via = 'internet';
+  return r;
+}
+async function api(path, opts = {}) {
+  const r = await call(path, opts);
+  if (r.status === 401 && conf()?.self && !opts.retried) { await ensureDesktopLink(); return api(path, { ...opts, retried: true }); }
   if (r.status === 401) { throw new Error(t('This device is no longer linked. Connect again.')); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error?.message || j.error || `HTTP ${r.status}`);
+  let j = {};
+  try { j = JSON.parse(new TextDecoder().decode(r.bytes)); } catch { /* not json */ }
+  if (r.status >= 400) throw new Error(j.error?.message || j.error || `HTTP ${r.status}`);
+  if (L.via === 'wifi') upgradeLink();
   return j;
+}
+/** fetch() replacement for the PC's AI (works over Wi-Fi and the internet link). */
+export async function pcFetch(url, init = {}) {
+  const c = conf();
+  const path = String(url).replace(c?.base || '', '');
+  const r = await call(path, { method: init.method || 'GET', body: init.body, headers: Object.fromEntries(Object.entries(init.headers || {}).filter(([k]) => k.toLowerCase() !== 'authorization')), timeout: 180000 });
+  return new Response(r.bytes, { status: r.status, headers: { 'content-type': r.headers['content-type'] || 'application/json' } });
+}
+/** Pairings made before the internet link existed get its keys the next time Wi-Fi works. */
+let upgrading = false;
+async function upgradeLink() {
+  const c = conf();
+  if (upgrading || !c || c.self || (c.rid && c.pid)) return;
+  upgrading = true;
+  try { const j = await api('/api/remote-info'); setConf({ ...conf(), rid: j.rid, rkey: j.rkey, relay: j.relay, pid: j.pid, id: c.id || j.id }); } catch { /* old PC version */ } finally { upgrading = false; }
+}
+/** The PC got a new address (router restart, other Wi-Fi): find it again. */
+let discovering = 0;
+async function rediscover() {
+  const c = conf();
+  if (!hasNative() || !c || c.self || Date.now() - discovering < 60000) return;
+  discovering = Date.now();
+  try {
+    const pcs = (await native.discoverPcs({ timeout: 2000 })).pcs || [];
+    const pc = pcs.find((x) => c.pid && x.pid === c.pid) || (pcs.length === 1 && pcs[0].name === c.name ? pcs[0] : null);
+    if (pc) { setConf({ ...conf(), base: `http://${pc.address}:${pc.port}` }); lanDownUntil = 0; }
+  } catch { /* no Wi-Fi */ }
 }
 const fileUrl = (p) => `${conf().base}/api/file?path=${encodeURIComponent(p)}`;
 const auth = () => ({ Authorization: `Bearer ${conf().token}` });
 
 /** On the PC the app links to its own hub automatically (for sync and the local AI). */
 async function ensureDesktopLink() {
-  if (!isDesktop() || linked()) return;
+  if (!isDesktop()) return;
   const { token, base } = await D().invoke('hubLocalToken');
+  const had = conf();
+  // refresh every start: the hub's port can change (if 47900 is taken by another app)
   setConf({ base, token, name: t('This PC'), self: true });
-  markAllForSync(true);
+  if (!had) markAllForSync(true);
 }
 
 // ---------------------------------------------------------------- background: sync + answering the PC (phone)
@@ -49,16 +120,20 @@ export async function startLink() {
   started = true;
   await ensureDesktopLink().catch(() => {});
   onLocalChange(() => syncNow(true));
-  setInterval(() => syncNow(true), 45000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNow(true); if (!isDesktop()) phoneLoop(); } });
+  let ticks = 0;
+  setInterval(() => { ticks++; if (L.via !== 'internet' || ticks % 13 === 0) { syncNow(true); if (!isDesktop()) checkInbox(); } }, 45000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { syncNow(true); if (!isDesktop()) { phoneLoop(); relay()?.ready().catch(() => {}); } } else relayLink?.stop();
+  });
   if (isDesktop()) window.lessnHubEvents?.push(onHubEvent);
   setTimeout(() => syncNow(true), 1500);
-  if (!isDesktop()) phoneLoop();
+  if (!isDesktop()) { phoneLoop(); setTimeout(() => { relay()?.ready().catch(() => {}); checkInbox(); }, 2500); }
 }
 function onHubEvent(ev) {
   if (ev.type === 'sync' || ev.type === 'resume') syncNow(true);
   if (['devices', 'paired'].includes(ev.type)) { if (S.view === 'pc') refreshPC(); }
   if (ev.type === 'files' && S.view === 'pc') loadPcFiles(L.path, false);
+  if (ev.type === 'inbox') { L.inbox = [{ ...ev.data, mine: false }, ...L.inbox].slice(0, 30); saveInbox(); toast(t('New from {name}', { name: ev.data.from })); paintSoon(); }
   if (ev.type === 'ai-pull') { L.pull = ev.data; const el = $('#ai-pull'); if (el) el.innerHTML = pullHtml(); }
 }
 
@@ -93,7 +168,8 @@ async function phoneLoop() {
   while (linked() && !document.hidden) {
     try {
       const share = readShare();
-      const j = await api(`/api/phone/poll?sharing=${share ? 1 : 0}`, { timeout: 35000 });
+      if (!conf()?.base || (relay() && Date.now() < lanDownUntil)) { await new Promise((r) => setTimeout(r, 20000)); continue; }
+      const j = await api(`/api/phone/poll?sharing=${share ? 1 : 0}`, { timeout: 35000, lanOnly: true });
       L.online = true;
       for (const job of j.jobs || []) handleJob(job, share);
     } catch {
@@ -104,30 +180,38 @@ async function phoneLoop() {
   looping = false;
 }
 const readShare = () => { try { return JSON.parse(localStorage.getItem('lessn:phoneShare') || 'null'); } catch { return null; } };
-async function reply(id, status, meta, body) {
+async function reply(id, status, meta, body, viaRelay = false) {
+  if (viaRelay) {
+    let data = body?.base64 || '';
+    if (body?.path) { const r = await native.readFile(body.path); data = r.data; }
+    await relay().replyJob(id, status, meta, data);
+    return;
+  }
   const c = conf();
   const headers = { Authorization: `Bearer ${c.token}`, 'X-Status': String(status), 'X-Meta': btoa(unescape(encodeURIComponent(JSON.stringify(meta || {})))) };
   await native.raw({ url: `${c.base}/api/phone/reply/${id}`, method: 'POST', headers, ...(body?.path ? { bodyPath: body.path } : { bodyBase64: body?.base64 || '' }) });
 }
-async function handleJob(job, share) {
+async function handleJob(job, share, viaRelay = false) {
+  const reply2 = (id, st, meta, body) => reply(id, st, meta, body, viaRelay);
   try {
+    if (job.op === 'text') { gotText(job); if (!viaRelay) return; return; }
     if (!share) throw new Error(t('Nothing shared on the phone. Choose a folder in Lessn on the phone (Menu → PC).'));
     const tree = share.uri;
-    if (job.op === 'list') { const r = await native.treeList({ uri: tree, path: job.path || '/' }); await reply(job.id, 200, { items: r.items }); return; }
-    if (job.op === 'read') { const r = await native.treeRead({ uri: tree, path: job.path }); await reply(job.id, 200, { name: r.name, mime: r.mime }, { path: r.path }); native.deleteFile(r.path); return; }
+    if (job.op === 'list') { const r = await native.treeList({ uri: tree, path: job.path || '/' }); await reply2(job.id, 200, { items: r.items }); return; }
+    if (job.op === 'read') { const r = await native.treeRead({ uri: tree, path: job.path }); await reply2(job.id, 200, { name: r.name, mime: r.mime }, { path: r.path }); native.deleteFile(r.path); return; }
     if (job.op === 'write') {
       const c = conf();
-      const f = await native.fetchFile({ url: c.base + job.blob, headers: { Authorization: `Bearer ${c.token}` }, name: job.name });
+      const f = job.blobB64 ? await native.writeCache(job.name, job.blobB64) : await native.fetchFile({ url: c.base + job.blob, headers: { Authorization: `Bearer ${c.token}` }, name: job.name });
       await native.treeWrite({ uri: tree, path: job.path || '/', name: job.name, source: f.path });
       native.deleteFile(f.path);
-      await reply(job.id, 200, { ok: true });
+      await reply2(job.id, 200, { ok: true });
       return;
     }
-    if (job.op === 'delete') { await native.treeDelete({ uri: tree, path: job.path }); await reply(job.id, 200, { ok: true }); return; }
-    if (job.op === 'mkdir') { await native.treeMkdir({ uri: tree, path: job.path, name: job.name }); await reply(job.id, 200, { ok: true }); return; }
+    if (job.op === 'delete') { await native.treeDelete({ uri: tree, path: job.path }); await reply2(job.id, 200, { ok: true }); return; }
+    if (job.op === 'mkdir') { await native.treeMkdir({ uri: tree, path: job.path, name: job.name }); await reply2(job.id, 200, { ok: true }); return; }
     throw new Error('Unknown request');
   } catch (e) {
-    reply(job.id, 400, { error: e.message }).catch(() => {});
+    reply2(job.id, 400, { error: e.message }).catch(() => {});
   }
 }
 
@@ -145,7 +229,7 @@ export async function pairWith(address) {
     const r = await fetch(`${base}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code.replace(/\D/g, ''), device: S.account?.username ? `${t('Phone')} (${S.account.username})` : t('Phone'), platform: 'android' }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-    setConf({ base, token: j.token, name: j.name, id: j.id });
+    setConf({ base, token: j.token, name: j.name, id: j.id, rid: j.rid, rkey: j.rkey, relay: j.relay, pid: j.pid });
     markAllForSync();
     toast(t('Connected to {name}', { name: j.name }));
     L.online = true;
@@ -154,6 +238,68 @@ export async function pairWith(address) {
     refreshPC();
   } catch (e) { toast(t(e.message === 'Failed to fetch' ? 'PC not reachable. Is Lessn running on the PC and are both on the same Wi-Fi?' : e.message), 'err'); }
 }
+/** Pairing when the phone is NOT on the PC's Wi-Fi: uses the longer internet code shown on the PC. */
+export async function pairInternet() {
+  const code = await uiPrompt(t('Enter the internet code shown in Lessn on your PC (Phone page), e.g. K7QD-M2X-P9FA.'), '', { placeholder: 'XXXX-XXX-XXX' });
+  if (!code) return;
+  L.pairing = true; paint();
+  try {
+    const j = await pairOverInternet(code, S.account?.username ? `${t('Phone')} (${S.account.username})` : t('Phone'), hasNative() ? 'android' : 'web', localStorage.getItem('lessn:relayServer') || 'https://ntfy.sh');
+    const base = j.addresses?.[0] ? `http://${j.addresses[0]}:${j.port || 47900}` : '';
+    setConf({ base, token: j.token, name: j.name, id: j.id, rid: j.rid, rkey: j.rkey, relay: j.relay, pid: j.pid });
+    lanDownUntil = Date.now() + 60000;
+    markAllForSync();
+    toast(t('Connected to {name}', { name: j.name }));
+    L.online = true;
+    syncNow(true);
+    relay()?.ready().catch(() => {});
+    refreshPC();
+  } catch (e) { toast(t(e.message), 'err'); } finally { L.pairing = false; paint(); }
+}
+
+// ---------------------------------------------------------------- send texts and links between phone and PC
+const INBOX = 'lessn:pcInbox';
+try { L.inbox = JSON.parse(localStorage.getItem(INBOX) || '[]'); } catch { L.inbox = []; }
+function saveInbox() { try { localStorage.setItem(INBOX, JSON.stringify(L.inbox.slice(0, 30))); } catch { /* full */ } }
+function gotText(item) {
+  if (L.inbox.some((x) => x.t === item.t && x.text === item.text)) return;
+  L.inbox = [{ text: item.text, t: item.t || Date.now(), from: item.from || conf()?.name || 'PC', mine: false }, ...L.inbox].slice(0, 30);
+  saveInbox();
+  toast(t('New from {name}', { name: item.from || 'PC' }));
+  if (hasNative() && document.hidden) native.notify?.({ title: t('From {name}', { name: item.from || 'PC' }), body: item.text.slice(0, 200) }).catch?.(() => {});
+  paintSoon();
+}
+async function checkInbox() {
+  if (!linked() || isDesktop()) return;
+  try { const j = await api('/api/inbox'); for (const it of j.items || []) gotText(it); } catch { /* offline */ }
+}
+/** Phone -> PC: the PC shows it as a notification and keeps it on the Phone page. */
+export async function sendText(prefill = '') {
+  const text = await uiPrompt(isDesktop() ? t('Text or link for the phone') : t('Text or link for the PC'), prefill, { multiline: true });
+  if (!text?.trim()) return;
+  try {
+    if (isDesktop()) {
+      if (!L.phone && !(L.status?.devices || []).length) throw new Error(t('No phone linked yet.'));
+      const dev = L.phone || L.status.devices.find((d) => d.online)?.id || L.status.devices[0].id;
+      await D().invoke('hubSendText', { id: dev, text });
+    } else await api('/api/inbox', { method: 'POST', body: JSON.stringify({ text }) });
+    L.inbox = [{ text, t: Date.now(), mine: true }, ...L.inbox].slice(0, 30);
+    saveInbox();
+    toast(t('Sent'));
+    paintSoon();
+  } catch (e) { toast(cleanErr(e), 'err'); }
+}
+/** "14:32" today, otherwise "28 Nov, 14:32". */
+const when = (ts) => { const d = new Date(ts); const tm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return new Date().toDateString() === d.toDateString() ? tm : `${fmt(d, { day: 'numeric', month: 'short' })}, ${tm}`; };
+function inboxCard() {
+  const items = L.inbox.slice(0, 8);
+  return `<div class="section-title">${icon('send')}${esc(isDesktop() ? t('Texts with your phone') : t('Texts with your PC'))}<button class="link" data-act="pc-text">${icon('plus', 'mini')}${esc(t('Send'))}</button></div>
+    <div class="card">${items.length ? items.map((x, i) => `<div class="row inbox-row ${x.mine ? 'mine' : ''}"><span class="row-ic">${icon(x.mine ? 'arrow-up-right' : 'arrow-down-left')}</span><span class="row-text"><b class="sel">${esc(x.text.slice(0, 300))}</b><small>${esc(x.mine ? t('Sent') : t('From {name}', { name: x.from || '' }))} · ${esc(when(x.t))}</small></span>
+      ${/^https?:\/\/\S+$/.test(x.text.trim()) ? `<button class="icon-btn" data-act="pc-text-open" data-i="${i}" aria-label="${esc(t('Open'))}">${icon('external-link')}</button>` : ''}
+      <button class="icon-btn" data-act="pc-text-copy" data-i="${i}" aria-label="${esc(t('Copy'))}">${icon('copy')}</button></div>`).join('')
+    : `<button class="row" data-act="pc-text"><span class="row-ic">${icon('send')}</span><span class="row-text"><b>${esc(t('Send a text or link'))}</b><small>${esc(t('Shows up right away on the other device, also over the internet.'))}</small></span></button>`}</div>`;
+}
+
 export async function pairManual() {
   const a = await uiPrompt(t('Address of the PC (shown in Lessn on the PC)'), '', { placeholder: '192.168.178.20' });
   if (a) pairWith(a.trim());
@@ -172,10 +318,19 @@ export async function loadPcFiles(path = '/', paint2 = true) {
   try { L.files = (await api(`/api/files?path=${encodeURIComponent(path)}`)).items; L.online = true; } catch (e) { L.error = e.message; L.files = []; }
   paint();
 }
-export function openPcFile(p) {
+export async function openPcFile(p) {
   const f = L.files?.find((x) => x.path === p);
   if (!f) return;
-  openViewer({ name: f.name, size: f.size, request: { url: fileUrl(p), headers: auth() } });
+  if (L.via !== 'internet' || !hasNative()) { openViewer({ name: f.name, size: f.size, request: { url: fileUrl(p), headers: auth() } }); return; }
+  // over the internet the file comes through the encrypted link
+  if (f.size > 14e6) { toast(t('File is too big for the internet link (max 14 MB). Use the same Wi-Fi for big files.'), 'err'); return; }
+  toast(t('Loading {name}', { name: f.name }));
+  try {
+    const r = await call(`/api/file?path=${encodeURIComponent(p)}`, { timeout: 120000 });
+    if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+    const tmp = await native.writeCache(f.name, toB64(r.bytes));
+    openViewer({ name: f.name, size: f.size, path: tmp.path, mime: tmp.mime });
+  } catch (e) { toast(t(e.message), 'err'); }
 }
 export async function pcFileMenu(p) {
   const f = L.files?.find((x) => x.path === p);
@@ -206,8 +361,8 @@ export async function pcMkdir() {
 }
 const fileB64 = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
 async function putBytes(name, base64) {
-  const c = conf();
-  const r = await native.raw({ url: `${c.base}/api/file?path=${encodeURIComponent(`${L.path.replace(/\/?$/, '/')}${name}`)}`, method: 'PUT', headers: auth(), bodyBase64: base64 });
+  if (L.via === 'internet' && base64.length > 18e6) throw new Error(t('File is too big for the internet link (max 14 MB). Use the same Wi-Fi for big files.'));
+  const r = await call(`/api/file?path=${encodeURIComponent(`${L.path.replace(/\/?$/, '/')}${name}`)}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, bodyB64: base64, timeout: 300000 });
   if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
 }
 export async function pcUpload(files) {
@@ -322,7 +477,7 @@ let paintTimer = null;
 const paintSoon = () => { clearTimeout(paintTimer); paintTimer = setTimeout(paint, 120); };
 function paint() { if (S.view === 'pc') render(); }
 export async function refreshPC() {
-  if (isDesktop()) { try { L.status = await D().invoke('hubStatus'); L.code = await D().invoke('hubPairCode'); L.auto = await D().invoke('autostart', {}); } catch { /* ignore */ } }
+  if (isDesktop()) { try { L.status = await D().invoke('hubStatus'); L.code = await D().invoke('hubPairCode'); L.auto = await D().invoke('autostart', {}); } catch { /* ignore */ } if (!L.fw) checkFirewall(); }
   if (linked()) { loadAI(); if (!L.files) loadPcFiles(L.path); }
   paint();
 }
@@ -386,24 +541,27 @@ function viewPhone() {
     return `<div class="pad">
       <div class="link-hero"${stagger(0)}><span class="link-ic">${icon('monitor')}${icon('arrow-left-right')}${icon('smartphone')}</span>
         <h2>${esc(t('Connect your PC'))}</h2><p>${esc(t('Open your PC\'s files on the phone, show the phone\'s files on the PC, sync homework, notes and chats, and use AI running on your PC.'))}</p></div>
-      <div class="card pad-card steps"${stagger(1)}><p><b>1.</b> ${esc(t('Install Lessn on your Windows PC and open the "Phone" page there.'))}</p><p><b>2.</b> ${esc(t('Make sure the phone and the PC use the same Wi-Fi.'))}</p><p><b>3.</b> ${esc(t('Search, pick your PC and type the code shown on it.'))}</p></div>
-      <button class="btn"${stagger(2)} data-act="pc-search" ${L.searching ? 'disabled' : ''}>${icon(L.searching ? 'refresh-cw' : 'search', L.searching ? 'spin-ic' : '')}${esc(L.searching ? t('Searching…') : t('Search for my PC'))}</button>
+      <div class="card pad-card steps"${stagger(1)}><p><b>1.</b> ${esc(t('Install Lessn on your Windows PC and open the "Phone" page there.'))}</p><p><b>2.</b> ${esc(t('Same Wi-Fi: search for your PC and type the 6-digit code.'))}</p><p><b>3.</b> ${esc(t('Different networks (e.g. mobile data): tap "Connect over the internet" and type the longer internet code.'))}</p></div>
+      ${hasNative() ? `<button class="btn"${stagger(2)} data-act="pc-search" ${L.searching ? 'disabled' : ''}>${icon(L.searching ? 'refresh-cw' : 'search', L.searching ? 'spin-ic' : '')}${esc(L.searching ? t('Searching…') : t('Search for my PC'))}</button>` : ''}
+      <button class="btn ${hasNative() ? 'ghost' : ''}"${stagger(2)} data-act="pc-internet" ${L.pairing ? 'disabled' : ''}>${icon(L.pairing ? 'refresh-cw' : 'globe', L.pairing ? 'spin-ic' : '')}${esc(L.pairing ? t('Connecting…') : t('Connect over the internet'))}</button>
       ${L.found ? (L.found.length ? `<div class="card"${stagger(3)}>${L.found.map((p) => `<button class="row" data-act="pc-pair" data-a="${esc(`${p.address}:${p.port}`)}"><span class="row-ic">${icon('monitor')}</span><span class="row-text"><b>${esc(p.name)}</b><small>${esc(p.address)}</small></span>${icon('chevron-right', 'row-chev')}</button>`).join('')}</div>`
         : `<p class="hint center">${esc(t('No PC found. Is Lessn open on the PC? You can also type its address.'))}</p>`) : ''}
-      <button class="link center" data-act="pc-manual">${esc(t('Enter the address myself'))}</button>
+      ${hasNative() ? `<button class="link center" data-act="pc-manual">${esc(t('Enter the address myself'))}</button>` : ''}
     </div>`;
   }
   const last = lastSync();
   return `<div class="pad">
-    <div class="card pc-card"${stagger(0)}><span class="pc-ic ${L.online ? 'on' : ''}">${icon('monitor')}</span><div><b>${esc(c.name || 'PC')}</b><small>${esc(L.online ? t('Connected') : t('Not reachable right now'))} · ${esc(c.base.replace(/^https?:\/\//, ''))}</small></div>
+    <div class="card pc-card"${stagger(0)}><span class="pc-ic ${L.online ? 'on' : ''}">${icon('monitor')}</span><div><b>${esc(c.name || 'PC')}</b><small>${esc(L.online ? (L.via === 'internet' ? t('Connected over the internet') : t('Connected over Wi-Fi')) : t('Not reachable right now'))}${c.base && L.via !== 'internet' ? ` · ${esc(c.base.replace(/^https?:\/\//, ''))}` : ''}</small>
+      ${!c.rid ? `<small class="warn-text">${esc(t('Open Lessn on the PC once while on the same Wi-Fi to turn on the internet link.'))}</small>` : ''}</div>
       <button class="icon-btn" data-act="pc-sync" aria-label="${esc(t('Sync now'))}">${icon('refresh-cw', L.syncing ? 'spin-ic' : '')}</button></div>
     <div class="card"${stagger(1)}>
-      ${toggle('pcSync', t('Sync with this PC'), last ? t('Last synced {time}', { time: fmt(new Date(last), { hour: '2-digit', minute: '2-digit' }) }) : t('Homework, notes, chats, summaries, grades and settings'))}
+      ${toggle('pcSync', t('Sync with this PC'), last ? t('Last synced {time}', { time: when(last) }) : t('Homework, notes, chats, summaries, grades and settings'))}
       ${toggle('pcSyncSecrets', t('Also sync logins and AI keys'), t('So Lessn on the PC signs in by itself'))}
     </div>
-    <div class="section-title">${icon('smartphone')}${esc(t('Phone files on the PC'))}</div>
+    ${inboxCard()}
+    ${hasNative() ? `<div class="section-title">${icon('smartphone')}${esc(t('Phone files on the PC'))}</div>
     <div class="card"${stagger(2)}>${share ? `<div class="row"><span class="row-ic">${icon('folder')}</span><span class="row-text"><b>${esc(share.name)}</b><small>${esc(t('The PC can open, add and delete files here while Lessn is open.'))}</small></span><button class="btn small ghost" data-act="pc-share-stop">${esc(t('Stop'))}</button></div>`
-      : `<button class="row" data-act="pc-share"><span class="row-ic">${icon('folder-plus')}</span><span class="row-text"><b>${esc(t('Share a folder with the PC'))}</b><small>${esc(t('e.g. Download, Documents or DCIM (photos)'))}</small></span>${icon('chevron-right', 'row-chev')}</button>`}</div>
+      : `<button class="row" data-act="pc-share"><span class="row-ic">${icon('folder-plus')}</span><span class="row-text"><b>${esc(t('Share a folder with the PC'))}</b><small>${esc(t('e.g. Download, Documents or DCIM (photos)'))}</small></span>${icon('chevron-right', 'row-chev')}</button>`}</div>` : ''}
     ${filesCard(t('Files on {name}', { name: c.name || 'PC' }), 'monitor')}
     ${aiCard()}
     <button class="btn small ghost center-btn danger-text" data-act="pc-unlink">${icon('log-out')}${esc(t('Disconnect'))}</button>
@@ -422,10 +580,12 @@ function viewDesktop() {
         <p class="hint">${esc(t('In Lessn on your phone: Menu → PC → Search for my PC, then type this code:'))}</p>
         <div class="pair-code">${esc(code ? `${code.code.slice(0, 3)} ${code.code.slice(3)}` : '··· ···')}</div>
         <small class="hint">${esc(code ? t('Address: {a}', { a: (code.addresses || []).map((a) => `${a}:${code.port}`).join(' · ') || '–' }) : '')}</small>
+        ${code?.internet ? `<div class="net-code"><small>${icon('globe', 'mini')}${esc(t('Phone on another network? In Lessn on the phone: Connect over the internet, then type:'))}</small><b class="sel">${esc(code.internet)}</b></div>` : ''}
         <button class="btn small ghost" data-act="pc-newcode">${icon('refresh-cw')}${esc(t('New code'))}</button>
       </div>
+      ${fwCard()}
       <div class="section-title">${icon('smartphone')}${esc(t('Linked phones'))}</div>
-      <div class="card">${dev.length ? dev.map((d) => `<div class="row"><span class="row-ic ${d.online ? 'tint' : ''}" style="--c:#30a46c">${icon('smartphone')}</span><span class="row-text"><b>${esc(d.name)}</b><small>${esc(d.online ? (d.sharing ? t('Online · shares a folder') : t('Online')) : t('Offline (open Lessn on the phone)'))}</small></span>
+      <div class="card">${dev.length ? dev.map((d) => `<div class="row"><span class="row-ic ${d.online ? 'tint' : ''}" style="--c:#30a46c">${icon('smartphone')}</span><span class="row-text"><b>${esc(d.name)}</b><small>${esc(d.online ? [d.via === 'internet' ? t('Online over the internet') : t('Online over Wi-Fi'), d.sharing ? t('shares a folder') : ''].filter(Boolean).join(' · ') : t('Offline (open Lessn on the phone)'))}</small></span>
         ${d.sharing ? `<button class="btn small ghost" data-act="ph-open" data-id="${d.id}">${icon('folder')}${esc(t('Files'))}</button>` : ''}
         <button class="icon-btn" data-act="ph-unpair" data-id="${d.id}" aria-label="${esc(t('Remove'))}">${icon('x')}</button></div>`).join('') : `<div class="row"><span class="row-text"><small>${esc(t('No phone linked yet.'))}</small></span></div>`}</div>
       ${cur ? `<div class="section-title">${icon('folder')}${esc(t('Files on {name}', { name: cur.name }))}</div>
@@ -433,8 +593,11 @@ function viewDesktop() {
         <div class="file-tools"><button class="btn small ghost" data-act="ph-send">${icon('upload')}${esc(t('Send files to the phone'))}</button></div>
         ${L.phoneError ? `<div class="notice warn">${icon('circle-alert')}<span>${esc(L.phoneError)}</span></div>` : ''}
         ${!L.phoneFiles ? skeleton(3) : L.phoneFiles.length ? `<div class="card">${L.phoneFiles.map((f) => fileRow(f, ['ph-go', 'ph-file'], 'ph-del')).join('')}</div>` : emptyState('folder', t('This folder is empty'))}` : ''}
+      ${dev.length ? inboxCard() : ''}
       <div class="section-title">${icon('settings-2')}${esc(t('This PC'))}</div>
       <div class="card">
+        <button class="row toggle-row" data-act="pc-relay"><span class="row-text"><b>${esc(t('Internet link'))}</b><small>${esc(st?.relay?.on === false ? t('Off: phones only connect on the same Wi-Fi') : st?.relay?.status === 'on' ? t('Ready: phones can connect from any network (end-to-end encrypted)') : st?.relay?.status === 'error' ? t('No connection to the relay ({e}). Check the internet.', { e: st.relay.error || '?' }) : t('Connecting…'))}</small></span><span class="switch ${st?.relay?.on !== false ? 'on' : ''}"><i></i></span></button>
+        ${st?.relay?.on !== false ? `<button class="row" data-act="pc-relay-server"><span class="row-ic">${icon('server')}</span><span class="row-text"><b>${esc(t('Relay server'))}</b><small>${esc(st?.relay?.server || 'https://ntfy.sh')}</small></span>${icon('chevron-right', 'row-chev')}</button>` : ''}
         <button class="row toggle-row" data-act="pc-autostart"><span class="row-text"><b>${esc(t('Start with Windows'))}</b><small>${esc(t('Lessn starts in the tray, so your phone can always reach the PC'))}</small></span><span class="switch ${L.auto ? 'on' : ''}"><i></i></span></button>
         <div class="row"><span class="row-text"><b>${esc(t('Closing the window'))}</b><small>${esc(t('Lessn keeps running in the hidden icons of the taskbar. Right-click the icon → Quit Lessn to close it completely.'))}</small></span></div>
         <button class="row" data-act="pc-quit"><span class="row-ic">${icon('log-out')}</span><span class="row-text"><b>${esc(t('Quit Lessn'))}</b></span></button>
@@ -448,10 +611,27 @@ function viewDesktop() {
   </div>`;
 }
 
+function fwCard() {
+  const fw = L.fw;
+  if (!fw || fw.ok !== false) return '';
+  return `<div class="notice warn fw-card">${icon('shield-alert')}<span><b>${esc(t('Windows Firewall blocks your phone'))}</b><br>${esc(fw.blocked ? t('Lessn was blocked in the firewall (probably the Windows question was cancelled).') : t('Your network is set to "Public", so Windows blocks phones on the Wi-Fi.'))}
+    <button class="btn small" data-act="pc-fw-fix">${icon('shield-check')}${esc(t('Fix it (asks for admin rights)'))}</button></span></div>`;
+}
+async function checkFirewall() { try { L.fw = await D().invoke('firewallCheck'); paint(); } catch { /* not windows */ } }
+
 /** Click handler for everything on this screen. Returns true when it handled the action. */
 export function linkAction(act, d, el) {
   const A = {
-    'pc-search': discover, 'pc-pair': () => pairWith(d.a), 'pc-manual': pairManual, 'pc-unlink': unlinkPC, 'pc-sync': () => syncNow(false),
+    'pc-search': discover, 'pc-internet': pairInternet, 'pc-text': () => sendText(),
+    'pc-text-copy': () => { const x = L.inbox[Number(d.i)]; if (x) navigator.clipboard?.writeText(x.text).then(() => toast(t('Copied')), () => {}); },
+    'pc-text-open': () => { const x = L.inbox[Number(d.i)]; if (x) native.openUrl(x.text.trim()); },
+    'pc-fw-fix': async () => { toast(t('Confirm the Windows question (admin rights)…')); L.fw = await D().invoke('firewallFix'); toast(L.fw?.ok ? t('Firewall fixed. Try connecting the phone again.') : t('Not fixed. Did you allow the Windows question?'), L.fw?.ok ? '' : 'err'); paint(); },
+    'pc-relay-server': async () => {
+      const v = await uiPrompt(t('Relay server for the internet link (an ntfy server). Leave empty for ntfy.sh. Phones that use another server must be connected on the same Wi-Fi once.'), L.status?.relay?.server || 'https://ntfy.sh', { placeholder: 'https://ntfy.sh' });
+      if (v == null) return;
+      await D().invoke('hubRelay', { server: v.trim() || 'https://ntfy.sh' }); refreshPC();
+    },
+    'pc-relay': async () => { await D().invoke('hubRelay', { on: L.status?.relay?.on === false }); refreshPC(); }, 'pc-pair': () => pairWith(d.a), 'pc-manual': pairManual, 'pc-unlink': unlinkPC, 'pc-sync': () => syncNow(false),
     'pc-go': () => loadPcFiles(d.p), 'pc-open': () => { closeSheet(true); openPcFile(d.p); }, 'pc-menu': () => pcFileMenu(d.p), 'pc-rename': () => pcRename(d.p), 'pc-delete': () => pcDelete(d.p),
     'pc-mkdir': pcMkdir, 'pc-upload': () => (isDesktop() ? desktopUpload() : pcUploadMenu()), 'pc-share': chooseShare, 'pc-share-stop': stopShare,
     'pc-use-ai': usePcAI, 'pc-ai-pull': () => pullModel(d.m), 'pc-ai-del': () => deleteModel(d.m), 'pc-ai-refresh': loadAI,

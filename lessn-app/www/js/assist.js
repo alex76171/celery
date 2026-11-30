@@ -10,6 +10,7 @@ import { openMenu } from './core.js';
 import { renderMd, runBlock, copyBlock, saveBlock, BLOCKS } from './rich.js';
 import { scheduleContext, checkinCard, calendarExams } from './planner.js';
 import { recordNextCard } from './features.js';
+import { focusPill } from './focus.js';
 import { client as iservClient, iservOpenUrl } from './iserv-ui.js';
 import { render, setView } from './app.js';
 
@@ -534,6 +535,8 @@ export function homeExtras() {
   const today = toUntisDate(new Date());
   const tomorrow = toUntisDate(addDays(new Date(), 1));
   const out = [];
+  const fx = focusPill();
+  if (fx) out.push(fx);
   // "Have you studied for …?" and "Record the next lesson?"
   const ci = checkinCard();
   if (ci) out.push(ci);

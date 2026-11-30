@@ -25,6 +25,7 @@ export function viewMore() {
     ['browse', 'users', t('Other timetables'), '', 'browse'],
     ['holidays', 'sun', t('Holidays'), '', 'holidays'],
     ['directions', 'navigation', t('Directions to school'), '', 'directions'],
+    ['focus', 'timer', t('Focus timer'), t('New'), 'focus'],
     ['notif-settings', 'bell', t('Notifications'), '', 'notif-settings'],
     ['pc', 'monitor', window.Capacitor?.isDesktop ? t('Phone') : t('PC'), '', 'nav'],
     ['links', 'link', t('Linked apps'), '', 'nav'],

@@ -13,6 +13,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
+const { Relay } = require('./relay');
 
 const PORT = 47900;
 const DISCOVERY_PORT = 47901;
@@ -28,6 +29,9 @@ class Hub {
     this.blobs = new Map();     // job id -> Buffer to hand to the phone (PC -> phone uploads)
     this.lastSeen = new Map();  // device id -> time of last request
     this.failed = new Map();    // ip -> [times] of wrong pairing codes
+    this.lanPoll = new Map();   // device id -> time of its last Wi-Fi poll
+    this.via = new Map();       // device id -> 'wifi' | 'internet'
+    this.relay = new Relay({ hub: this, store, port: PORT });
     this.newCode();
     if (!this.store.get('localToken')) this.store.set('localToken', crypto.randomBytes(24).toString('hex'));
   }
@@ -37,7 +41,21 @@ class Hub {
   get name() { return this.store.get('pcName') || os.hostname(); }
   devices() { return this.store.get('devices') || []; }
   newCode() { this.code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); this.codeUntil = Date.now() + 10 * 60000; return this.code; }
-  pairCode() { if (Date.now() > this.codeUntil) this.newCode(); return { code: this.code, until: this.codeUntil, addresses: this.addresses(), port: PORT, name: this.name }; }
+  pairCode() {
+    if (Date.now() > this.codeUntil) this.newCode();
+    return { code: this.code, until: this.codeUntil, addresses: this.addresses(), port: this.port || PORT, name: this.name, internet: this.relay.enabled ? this.relay.current() : '', relay: this.relayStatus() };
+  }
+  relayStatus() { return { on: this.relay.enabled, status: this.relay.status, error: this.relay.lastError, server: this.relay.server }; }
+  setRelay({ on, server }) {
+    if (on != null) this.store.set('relayOn', !!on);
+    if (server != null) this.store.set('relayServer', /^(https:\/\/[\w.-]+|http:\/\/(127\.0\.0\.1|localhost))(:\d+)?\/?$/.test(server) ? server : 'https://ntfy.sh');
+    this.relay.restart();
+    return this.relayStatus();
+  }
+  setSharing(id, on) {
+    const d = this.devices().find((x) => x.id === id);
+    if (d && !!d.sharing !== on) { d.sharing = on; this.store.set('devices', this.devices().map((x) => (x.id === d.id ? d : x))); this.onEvent('devices'); }
+  }
   addresses() {
     return Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address)
       .sort((a, b) => (/^192\.168\./.test(b) - /^192\.168\./.test(a)));
@@ -45,28 +63,34 @@ class Hub {
   status() {
     const now = Date.now();
     return {
-      running: !!this.server?.listening, port: PORT, name: this.name, addresses: this.addresses(), sharedDir: this.sharedDir,
-      devices: this.devices().map((d) => ({ id: d.id, name: d.name, platform: d.platform, paired: d.paired, online: now - (this.lastSeen.get(d.id) || 0) < 40000, sharing: !!d.sharing })),
-      ai: this.aiBase(),
+      running: !!this.server?.listening, port: this.port || PORT, name: this.name, addresses: this.addresses(), sharedDir: this.sharedDir,
+      devices: this.devices().map((d) => ({ id: d.id, name: d.name, platform: d.platform, paired: d.paired, online: now - (this.lastSeen.get(d.id) || 0) < (this.via.get(d.id) === 'internet' ? 150000 : 40000), via: this.via.get(d.id) || '', sharing: !!d.sharing })),
+      ai: this.aiBase(), relay: this.relayStatus(),
     };
   }
 
   start() {
     this.server = http.createServer((req, res) => this.handle(req, res).catch((e) => this.send(res, e.status || (e.code === 'ENOENT' ? 404 : e.code === 'EEXIST' ? 409 : 500), { error: e.code === 'ENOENT' ? 'Not found' : e.message })));
     this.server.requestTimeout = 0;
-    this.server.on('error', (e) => this.onEvent('error', e.message));
+    // if the port is taken (an old Lessn or another app), try the next ones; phones find the port through discovery
+    this.port = PORT;
+    this.server.on('error', (e) => {
+      if (e.code === 'EADDRINUSE' && this.port < PORT + 9) { this.port += 1; this.relay.port = this.port; setTimeout(() => this.server.listen(this.port, '0.0.0.0'), 200); return; }
+      this.onEvent('error', e.message);
+    });
     this.server.listen(PORT, '0.0.0.0');
     this.udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     this.udp.on('message', (msg, rinfo) => {
       if (String(msg).startsWith('LESSN_DISCOVER')) {
-        const reply = Buffer.from(`LESSN_HERE ${JSON.stringify({ name: this.name, port: PORT, version: this.version })}`);
+        const reply = Buffer.from(`LESSN_HERE ${JSON.stringify({ name: this.name, port: this.port, version: this.version, pid: this.relay.pid, port: this.port })}`);
         this.udp.send(reply, rinfo.port, rinfo.address);
       }
     });
     this.udp.on('error', () => {});
     this.udp.bind(DISCOVERY_PORT);
+    this.relay.start();
   }
-  stop() { try { this.server?.close(); this.udp?.close(); } catch { /* ignore */ } }
+  stop() { try { this.relay.stop(); this.server?.close(); this.udp?.close(); } catch { /* ignore */ } }
 
   // ------------------------------------------------------------ http plumbing
   send(res, code, obj, headers = {}) {
@@ -100,10 +124,14 @@ class Hub {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }); return res.end(); }
-    if (p === '/api/hello') return this.send(res, 200, { app: 'lessn', name: this.name, version: this.version });
+    if (p === '/api/hello') return this.send(res, 200, { app: 'lessn', name: this.name, version: this.version, pid: this.relay.pid });
     if (p === '/api/pair' && req.method === 'POST') return this.pair(req, res);
     const dev = this.auth(req, url);
     if (!dev) return this.send(res, 401, { error: 'Not paired' });
+    if (!dev.local) this.via.set(dev.id, req.headers['x-lessn-via'] === 'internet' ? 'internet' : 'wifi');
+    if (p === '/api/remote-info') return this.send(res, 200, { ...this.relay.info(), id: dev.id, addresses: this.addresses(), port: this.port });
+    if (p === '/api/inbox' && req.method === 'POST') { const j = JSON.parse(await this.body(req, 2e5) || '{}'); this.onEvent('inbox', { from: dev.name, text: String(j.text || '').slice(0, 20000), t: Date.now() }); return this.send(res, 200, { ok: true }); }
+    if (p === '/api/inbox' && req.method === 'GET') { const q = this.outbox?.get(dev.id) || []; this.outbox?.delete(dev.id); return this.send(res, 200, { items: q }); }
 
     if (p === '/api/status') return this.send(res, 200, { ...this.status(), you: dev.id });
     if (p.startsWith('/api/files') || p === '/api/file' || p === '/api/mkdir' || p === '/api/move') return this.files(req, res, url);
@@ -126,12 +154,27 @@ class Hub {
       this.failed.set(ip, [...tries, Date.now()]);
       return this.send(res, 403, { error: 'Wrong or expired code. Check the code shown on your PC.' });
     }
+    this.newCode();
+    return this.send(res, 200, { ...this.addDevice(j), ...this.relay.info() });
+  }
+  /** Creates a linked device and its private token (used by Wi-Fi and internet pairing). */
+  addDevice(j) {
     const token = crypto.randomBytes(32).toString('hex');
     const dev = { id: crypto.randomUUID(), name: String(j.device || 'Phone').slice(0, 60), platform: String(j.platform || 'android').slice(0, 20), paired: Date.now(), tokenHash: crypto.createHash('sha256').update(token).digest('hex') };
-    this.store.set('devices', [...this.devices(), dev]);
-    this.newCode();
+    // pairing the same phone again replaces its old entry instead of listing it twice
+    this.store.set('devices', [...this.devices().filter((d) => !(d.name === dev.name && d.platform === dev.platform)), dev]);
     this.onEvent('paired', { name: dev.name });
-    return this.send(res, 200, { token, id: dev.id, name: this.name });
+    return { token, id: dev.id, name: this.name };
+  }
+  /** PC -> phone: a text or link that shows up on the phone (Wi-Fi or internet). */
+  sendText(id, text) {
+    if (!this.outbox) this.outbox = new Map();
+    const item = { text: String(text).slice(0, 20000), t: Date.now(), from: this.name };
+    if (this.relay.canReach(id) && !this.waiting.get(id)) return this.relay.sendJob(id, { op: 'text', id: crypto.randomUUID(), ...item });
+    this.outbox.set(id, [...(this.outbox.get(id) || []), item].slice(-20));
+    const w = this.waiting.get(id);
+    if (w) { this.waiting.delete(id); this.send(w, 200, { jobs: [{ id: crypto.randomUUID(), op: 'text', ...item }] }); this.outbox.delete(id); }
+    return undefined;
   }
   unpair(id) { this.store.set('devices', this.devices().filter((d) => d.id !== id)); this.onEvent('devices'); }
 
@@ -195,6 +238,7 @@ class Hub {
   async phone(req, res, url, dev) {
     const sub = url.pathname.slice('/api/phone/'.length);
     if (sub === 'poll') {
+      this.lanPoll.set(dev.id, Date.now());
       // the phone asks for work; we answer as soon as there is a job or after 25 s
       const d = this.devices().find((x) => x.id === dev.id);
       if (d && d.sharing !== (url.searchParams.get('sharing') === '1')) { d.sharing = url.searchParams.get('sharing') === '1'; this.store.set('devices', this.devices().map((x) => (x.id === d.id ? d : x))); this.onEvent('devices'); }
@@ -234,11 +278,30 @@ class Hub {
     const full = { id, ...job };
     if (blob) { this.blobs.set(id, blob); full.blob = `/api/phone/blob/${id}`; }
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pendingReplies.delete(id); this.blobs.delete(id); reject(new Error('The phone did not answer. Open Lessn on the phone and keep it on the same Wi-Fi.')); }, timeout);
+      const timer = setTimeout(() => { this.pendingReplies.delete(id); this.blobs.delete(id); reject(new Error('The phone did not answer. Open Lessn on the phone (it needs Wi-Fi or mobile data).')); }, timeout);
       this.pendingReplies.set(id, { resolve: (v) => { this.blobs.delete(id); resolve(v); }, reject: (e) => { this.blobs.delete(id); reject(e); }, timer });
       const waiting = this.waiting.get(deviceId);
-      if (waiting) { this.waiting.delete(deviceId); this.send(waiting, 200, { jobs: [full] }); } else this.jobs.set(deviceId, [...(this.jobs.get(deviceId) || []), full]);
+      if (waiting) { this.waiting.delete(deviceId); this.send(waiting, 200, { jobs: [full] }); return; }
+      const onWifi = Date.now() - (this.lanPoll.get(deviceId) || 0) < 40000;
+      if (!onWifi && this.relay.canReach(deviceId)) {
+        // the phone is on another network: send the job through the internet link
+        if (blob && blob.length > 14 * 1024 * 1024) { reject(new Error('File is too big for the internet link (max 14 MB). Use the same Wi-Fi for big files.')); return; }
+        const j2 = { ...full }; delete j2.blob;
+        if (blob) j2.blobB64 = blob.toString('base64');
+        this.relay.sendJob(deviceId, j2).catch((e) => { this.pendingReplies.get(id)?.reject(e); });
+        return;
+      }
+      this.jobs.set(deviceId, [...(this.jobs.get(deviceId) || []), full]);
     });
+  }
+  /** Answer from a phone that came through the internet link. */
+  relayReply(msg) {
+    const pend = this.pendingReplies.get(msg.id);
+    if (!pend) return;
+    this.pendingReplies.delete(msg.id);
+    clearTimeout(pend.timer);
+    if ((msg.s || 200) >= 400) pend.reject(new Error(msg.meta?.error || `Phone answered ${msg.s}`));
+    else pend.resolve({ meta: msg.meta || {}, body: msg.b ? Buffer.from(msg.b, 'base64') : Buffer.alloc(0) });
   }
 
   // ------------------------------------------------------------ local AI (Ollama / LM Studio / any OpenAI-compatible server on this PC)
