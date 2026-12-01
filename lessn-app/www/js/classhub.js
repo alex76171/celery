@@ -1,7 +1,7 @@
 // Class sharing: homework and tests that classmates add show up for everyone in the class, with who added them.
 // Talks to a Lessn class server (lessn-server/), which keeps one database sorted by school -> class.
 // Joining uses a short-lived WebUntis token (never the password); the server checks it with WebUntis.
-import { S, t, esc, icon, toast, openSheet, closeSheet, rerenderSheet, uiConfirm, store, toggle, subjLabel, toUntisDate } from './core.js';
+import { S, t, esc, icon, toast, openSheet, closeSheet, rerenderSheet, uiConfirm, uiPrompt, store, toggle, subjLabel, toUntisDate } from './core.js';
 
 /** Built-in server address (empty: each user enters one; set it here when your class server is online). */
 export const DEFAULT_CLASS_SERVER = '';
@@ -51,10 +51,11 @@ function pickClass(list) {
   });
 }
 export async function joinClass() {
-  const server = (document.getElementById('cls-server')?.value || classConf()?.server || S.settings.classServer || DEFAULT_CLASS_SERVER || '').trim().replace(/\/+$/, '');
+  const server = normServer(document.getElementById('cls-server')?.value || classConf()?.server || S.settings.classServer || DEFAULT_CLASS_SERVER || '');
   if (!/^https?:\/\/[^\s]+$/.test(server)) { toast(t('Enter the address of your class server first.'), 'err'); return; }
   H.busy = true; H.error = ''; rerenderSheet();
   try {
+    await checkServer(server);
     const k = await classOfUser();
     if (!k) { H.busy = false; openClassSheet(); return; }
     const token = await S.api.getToken();
@@ -222,7 +223,7 @@ export function openClassSheet() {
     const mem = cls.members || [];
     const n = classItems().filter((x) => !x.mine).length;
     return `<h2 class="sheet-title">${icon('users')}${esc(t('Class {c}', { c: cls.name || '' }))}</h2>
-      <div class="card pc-card"><span class="pc-ic on">${icon('users')}</span><div><b>${esc(cls.school || '')}</b><small>${esc(t('{n} members', { n: mem.length }))} · ${esc(t('{n} shared entries', { n }))}</small></div>
+      <div class="card pc-card"><span class="pc-ic on">${icon('users')}</span><div><b>${esc(cls.school || '')}</b><small>${esc(mem.length === 1 ? t('1 member') : t('{n} members', { n: mem.length }))} · ${esc(t('{n} shared entries', { n }))}</small></div>
         <button class="icon-btn" data-act="cls-sync" aria-label="${esc(t('Sync now'))}">${icon('refresh-cw', H.syncing ? 'spin-ic' : '')}</button></div>
       <div class="card">${toggle('classAutoShare', t('Share what I add automatically'), t('Homework and tests you add go to your class (you can still untick it each time)'))}</div>
       <div class="section-title">${icon('users')}${esc(t('In this class'))}</div>
@@ -231,8 +232,37 @@ export function openClassSheet() {
         <button class="row" data-act="cls-invite"><span class="row-ic">${icon('share-2')}</span><span class="row-text"><b>${esc(t('Invite classmates'))}</b><small>${esc(t('Send them the server address'))}</small></span></button>
         <button class="row danger" data-act="cls-leave"><span class="row-ic">${icon('log-out')}</span><span class="row-text"><b>${esc(t('Leave class'))}</b></span></button>
       </div>
-      <p class="hint center">${esc(c.server)}</p>`;
+      <div class="card"><button class="row" data-act="cls-server"><span class="row-ic">${icon('server')}</span><span class="row-text"><b>${esc(t('Class server'))}</b><small>${esc(c.server.replace(/^https?:\/\//, ''))}</small></span><span class="link">${esc(t('Change'))}</span></button></div>`;
   });
+}
+/** Checks that an address really is a Lessn class server. */
+async function checkServer(server) {
+  let j;
+  try { const r = await fetch(`${server}/api/health`); j = await r.json(); } catch { throw new Error(t('Class server not reachable. Check the address and your internet.')); }
+  if (j?.app !== 'lessn-class-server') throw new Error(t('This is not a Lessn class server.'));
+}
+const normServer = (v) => { let x = String(v || '').trim().replace(/\/+$/, ''); if (x && !/^https?:\/\//i.test(x)) x = `https://${x}`; return x; };
+/** Set or change the class server address (Menu → Settings, or in Class sharing). */
+export async function setServer() {
+  const c = classConf();
+  const cur = c?.server || S.settings.classServer || DEFAULT_CLASS_SERVER || '';
+  const v = await uiPrompt(t('Address of your class server'), cur, { placeholder: 'https://lessn-class.fly.dev' });
+  if (v == null) return;
+  const server = normServer(v);
+  if (server === cur) return;
+  if (server) {
+    try { await checkServer(server); } catch (e) { toast(t(e.message), 'err'); return; }
+  }
+  S.settings.classServer = server; store.saveSettings(S.settings);
+  if (c?.session) {
+    // joined on the old server: leave it there and join on the new one
+    try { await call('/api/leave', { method: 'POST' }); } catch { /* old server gone */ }
+    localStorage.removeItem(CONF); localStorage.removeItem(CACHE);
+    if (server) { toast(t('Server changed. Joining your class there…')); openClassSheet(); await joinClass(); return; }
+  }
+  toast(server ? t('Class server saved') : t('Class server removed'));
+  rerender();
+  if (document.getElementById('cls-server')) { document.getElementById('cls-server').value = server; }
 }
 async function invite() {
   const c = classConf();
@@ -243,7 +273,7 @@ async function invite() {
 export function classAction(act, d) {
   const A = {
     'cls-open': () => { closeSheet(true); openClassSheet(); },
-    'cls-join': joinClass, 'cls-leave': leaveClass, 'cls-invite': invite,
+    'cls-join': joinClass, 'cls-server': setServer, 'cls-leave': leaveClass, 'cls-invite': invite,
     'cls-sync': async () => { await syncClass(false); rerenderSheet(); },
     'cls-pick': () => { const f = H.pick; H.pick = null; closeSheet(true); f?.(Number(d.id)); },
     'hw-share': () => shareHomework(d.id), 'hw-unshare': () => unshareHomework(d.id),

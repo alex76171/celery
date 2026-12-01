@@ -3,6 +3,12 @@ export const LANGS = { en: 'English', de: 'Deutsch', tr: 'Türkçe', fr: 'Franç
 
 export const DICT = {
  "de": {
+  "1 member": "1 Mitglied",
+  "This is not a Lessn class server.": "Das ist kein Lessn-Klassen-Server.",
+  "Address of your class server": "Adresse eures Klassen-Servers",
+  "Server changed. Joining your class there…": "Server geändert. Trete deiner Klasse dort bei…",
+  "Class server saved": "Klassen-Server gespeichert",
+  "Class server removed": "Klassen-Server entfernt",
   "Enter the address of your class server first.": "Gib zuerst die Adresse eures Klassen-Servers ein.",
   "Class server not reachable. Check the address and your internet.": "Klassen-Server nicht erreichbar. Prüfe die Adresse und dein Internet.",
   "Your class login expired. Join your class again.": "Deine Klassen-Anmeldung ist abgelaufen. Tritt deiner Klasse erneut bei.",

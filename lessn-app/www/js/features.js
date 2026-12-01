@@ -1,4 +1,5 @@
 // Menu hub, Grades, Attendance, IServ, Lesson recorder (beta), Settings and the hidden Customize panel.
+import { classConf, DEFAULT_CLASS_SERVER } from './classhub.js';
 import {
   dd, formSelect, formDate, uiConfirm, S, t, esc, icon, fmt, fmtTime, relDay, inDays, sameDay, addDays, startOfDay, daysBetween, toUntisDate, fromUntisDate, pad,
   subjLabel, colorFor, PALETTE, hash, store, emptyState, skeleton, badge, stagger, row, seg, toggle, openSheet, closeSheet,
@@ -42,6 +43,7 @@ export function viewMore() {
       ${row('tabs-edit', 'layout-grid', t('Tabs'), userTabs().map((k) => t(TAB_DEFS[k].label)).join(' · '))}
       ${row('setup-ai', 'sparkles', t('AI helper'), aiReady() ? `${aiConfig().p.name} · ${aiConfig().model}` : t('Not set up'))}
       ${row('setup-iserv', 'school', 'IServ', store.iserv()?.host || t('Not set up'))}
+      ${row('cls-server', 'server', t('Class server'), (classConf()?.server || s.classServer || DEFAULT_CLASS_SERVER || t('Not set up')).replace(/^https?:\/\//, ''))}
       ${dd(t('Days per week'), 'weekDays', [['auto', t('Auto')], ['5', '5'], ['6', '6'], ['7', '7']], s.weekDays)}
       ${toggle('autoRefresh', t('Refresh on open'), t('Update when you return to the app'))}
     </div>

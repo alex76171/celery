@@ -4,7 +4,7 @@ Lessn is an unofficial Android and Windows app for WebUntis. It shows your timet
 
 ## Install the APK (easy way)
 
-1. Copy `Lessn-4.2.0.apk` to your phone, or download it from GitHub on the phone.
+1. Copy `Lessn-4.2.1.apk` to your phone, or download it from GitHub on the phone.
 2. Tap it and allow installs from this source. If Play Protect warns, tap **More details → Install anyway**.
 3. If 1.0 is already installed, this installs over it and keeps your data.
 4. Open **Lessn**. Search for your school on the first screen, then sign in on the second.
@@ -13,7 +13,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## What's new in 4.2
 
-- **Class sharing**: homework and tests that someone in your class adds show up for everyone in the class, with **who added them** ("by Lena"). On **Menu → Class sharing**, enter your class server and tap **Join my class**. WebUntis confirms that you're in the class (your password is never sent). Your own homework and tests can be shared automatically or one by one; only you can change or delete what you shared. The server keeps one database sorted by school → class (see [`lessn-server/`](../lessn-server/README.md); it needs to run somewhere online, e.g. Fly.io or a small VPS).
+- **Class sharing**: homework and tests that someone in your class adds show up for everyone in the class, with **who added them** ("by Lena"). Set the server address under **Menu → Settings → Class server** (or in **Menu → Class sharing**, where you can also change it later), then tap **Join my class**. WebUntis confirms that you're in the class (your password is never sent). Your own homework and tests can be shared automatically or one by one; only you can change or delete what you shared. The server keeps one database sorted by school → class (see [`lessn-server/`](../lessn-server/README.md); it needs to run somewhere online, e.g. Fly.io or a small VPS).
 - **Messenger fixed**: the chat list uses the full width again (the new-chat button no longer squeezes it), and avatars show sensible letters ("10a En+Ru" → **ER**, "10a - Politische Bildung" → **PB** instead of "1E"/"1-").
 - Homework is grouped by date in the right order, and tests from your calendar no longer say "From lesson summary".
 
@@ -43,7 +43,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn in the browser
 
-`lessn-web/Lessn-Web-4.2.0.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
+`lessn-web/Lessn-Web-4.2.1.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
 - **Double-click `Lessn.html`**: runs in any browser (AI, calendar, themes…). Browsers block the WebUntis/IServ login when the file is opened directly.
 - **With the school login**: install [Node.js](https://nodejs.org), unzip, then start `start-windows.bat` (Windows) or `./start.sh` (Mac/Linux). Lessn opens at `http://localhost:8080`; phones in the same Wi-Fi can use the address shown in the window. The little server only passes requests on to your school (each browser gets its own login session) and stores nothing.
 - Not in the browser: recording, notifications while the tab is closed, Do Not Disturb, attendance check, IServ files, PC link.
@@ -51,7 +51,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn for Windows
 
-The installer is `lessn-desktop/Lessn-Setup-4.2.0.exe` (download it from GitHub on the PC).
+The installer is `lessn-desktop/Lessn-Setup-4.2.1.exe` (download it from GitHub on the PC).
 
 1. Run it. Windows SmartScreen may warn because the installer is not signed: click **More info → Run anyway**.
 2. Choose the folder and options: desktop shortcut, **Start with Windows (in the tray)** and **Allow phones in your network (firewall)** (asks for admin rights once; without it Windows asks the first time your phone connects — choose *Private networks*).
