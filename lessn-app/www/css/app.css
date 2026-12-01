@@ -1892,3 +1892,18 @@ button.account { width: 100%; text-align: start; }
 .section-title > .link { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 2px; text-transform: none; letter-spacing: 0; font-size: .85rem; }
 .section-title > .link .ic { margin: 0; }
 .pair-code.small.net { font-size: 1.15rem; letter-spacing: .06em; }
+
+/* ---------- 4.2: class sharing */
+.share-check { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; padding: 12px 14px; border-radius: calc(var(--r) * .7); background: var(--surface2); font-weight: 640; cursor: pointer; }
+.share-check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.share-check span { display: flex; align-items: center; gap: 8px; }
+.share-check .ic { color: var(--accent); width: 18px; height: 18px; }
+.ev-share-wrap .hint { display: block; margin: 2px 4px 8px; }
+.by-label { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--accent); }
+.by-label .ic { width: 13px; height: 13px; }
+.exam-foot .by-label { font-size: .8rem; }
+.cls-members { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; }
+.cls-member { padding: 6px 12px; border-radius: 99px; background: var(--surface2); font-size: .85rem; font-weight: 640; }
+.cls-member.idle { opacity: .5; }
+.link-hero.small { padding: 6px 0 2px; }
+.link-hero.small .link-ic { transform: scale(.8); }

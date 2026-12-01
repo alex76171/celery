@@ -11,6 +11,7 @@ import { renderMd, runBlock, copyBlock, saveBlock, BLOCKS } from './rich.js';
 import { scheduleContext, checkinCard, calendarExams } from './planner.js';
 import { recordNextCard } from './features.js';
 import { focusPill } from './focus.js';
+import { classHomework, shareCheckbox, afterAddHomework, unshare, inClass, classConf, byLabel } from './classhub.js';
 import { client as iservClient, iservOpenUrl } from './iserv-ui.js';
 import { render, setView } from './app.js';
 
@@ -38,6 +39,10 @@ export function allHomework() {
   for (const x of S.iservTasks || []) {
     out.push({ id: x.id, key: x.id, source: 'iserv', subject: x.tags[0] || '', text: x.title, due: x.due || toUntisDate(new Date()), date: x.start || x.due || 0, url: x.url, completed: x.done, attachments: [], remark: x.tags.slice(1).join(', ') });
   }
+  // classmates' homework (skip what is already in WebUntis with the same text)
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const have = new Set(out.map((h) => `${h.subject}|${h.due}|${norm(h.text)}`));
+  for (const h of classHomework()) if (!have.has(`${h.subject}|${h.due}|${norm(h.text)}`)) out.push(h);
   return out;
 }
 export function hwDoneAny(h) { const m = store.doneHomework(); return h.key in m ? m[h.key] : (h.id in m && h.source === 'untis' ? m[h.id] : !!h.completed); }
@@ -64,6 +69,7 @@ export function openHomeworkForm(prefill = {}) {
       <textarea class="note" id="h-text" placeholder="${esc(t('e.g. Workbook p. 42, no. 3–7'))}">${esc(prefill.text || '')}</textarea>
       <label class="lbl">${esc(t('Due'))}</label>
       ${formDate('h-due', `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`, [...(next ? [[t('Next lesson'), next]] : []), [t('Tomorrow'), addDays(new Date(), 1)], [t('in {n} days', { n: 2 }), addDays(new Date(), 2)], [t('Next week'), addDays(new Date(), 7)]])}
+      ${shareCheckbox('h-share')}
       <button class="btn" data-act="hw-save">${esc(t('Save'))}</button>
     </div>`);
 }
@@ -104,7 +110,10 @@ export function saveHomework() {
   const text = $('#h-text').value.trim();
   if (!text) { toast(t('Write what you have to do'), 'err'); return; }
   const due = Number($('#h-due').value.replace(/-/g, '')) || toUntisDate(addDays(new Date(), 1));
-  setMyHomework([...myHomework(), { id: `h${Date.now()}`, subject: $('#h-subj').value, text, due, date: toUntisDate(new Date()) }]);
+  const id = `h${Date.now()}`;
+  const share = $('#h-share') ? $('#h-share').checked : false;
+  setMyHomework([...myHomework(), { id, subject: $('#h-subj').value, text, due, date: toUntisDate(new Date()) }]);
+  if (share) afterAddHomework(id, true);
   closeSheet();
   render();
   toast(t('Homework saved'));
@@ -114,18 +123,19 @@ export function openHomework(key) {
   const h = allHomework().find((x) => x.key === key);
   if (!h) return;
   const done = hwDoneAny(h);
-  const src = { untis: 'WebUntis', mine: t('Added by you'), iserv: t('IServ task') }[h.source];
+  const src = { untis: 'WebUntis', mine: t('Added by you'), iserv: t('IServ task'), class: t('Added by {name}', { name: h.by || '?' }) }[h.source];
   openSheet(() => `<div class="d-head" style="--c:${colorFor(h.subject)}">
       <div class="d-chip">${esc(subjLabel(h.subject) || t('Homework'))}</div>
       <h2>${esc(h.text.split('\n')[0].slice(0, 90))}</h2>
       <p>${esc(t('Due'))} ${esc(relDay(fromUntisDate(h.due)))} · ${esc(fmt(fromUntisDate(h.due), { day: 'numeric', month: 'long' }))}</p>
-      <div class="badges">${badge({ cls: 'soft', icon: h.source === 'iserv' ? 'school' : h.source === 'mine' ? 'user' : 'calendar', text: src })}${done ? badge({ cls: 'ok', icon: 'check', text: t('Done') }) : ''}</div>
+      <div class="badges">${badge({ cls: 'soft', icon: h.source === 'iserv' ? 'school' : h.source === 'mine' ? 'user' : h.source === 'class' ? 'users' : 'calendar', text: src })}${h.source === 'mine' && h.cid ? badge({ cls: 'soft', icon: 'users', text: t('Shared with your class') }) : ''}${done ? badge({ cls: 'ok', icon: 'check', text: t('Done') }) : ''}</div>
     </div>
     ${h.text.length > 90 || h.remark ? `<div class="card"><p class="sum-text">${esc(h.text)}${h.remark ? `\n\n${esc(h.remark)}` : ''}</p></div>` : ''}
     <button class="ai-cta" data-act="ai-homework" data-key="${esc(key)}"><span class="ai-orb">${icon('sparkles')}</span><span><b>${esc(t('Get help from AI'))}</b><small>${esc(t('Ask questions or send a photo of the task'))}</small></span>${icon('chevron-right', 'row-chev')}</button>
     <div class="card">
       <button class="row" data-act="hw-toggle-any" data-key="${esc(key)}"><span class="row-ic">${icon(done ? 'rotate-ccw' : 'circle-check')}</span><span class="row-text"><b>${esc(done ? t('Mark as not done') : t('Mark as done'))}</b></span></button>
       ${h.source === 'iserv' ? `<button class="row" data-act="iserv-open" data-url="${esc(h.url)}"><span class="row-ic">${icon('external-link')}</span><span class="row-text"><b>${esc(t('Open in IServ'))}</b><small>${esc(t('Hand in or see attachments'))}</small></span></button>` : ''}
+      ${h.source === 'mine' && inClass() ? (h.cid ? `<button class="row" data-act="hw-unshare" data-id="${esc(h.id)}"><span class="row-ic">${icon('users')}</span><span class="row-text"><b>${esc(t('Stop sharing with the class'))}</b></span></button>` : `<button class="row" data-act="hw-share" data-id="${esc(h.id)}"><span class="row-ic">${icon('users')}</span><span class="row-text"><b>${esc(t('Share with {c}', { c: classConf()?.cls?.name || t('my class') }))}</b><small>${esc(t('Classmates see it with your name'))}</small></span></button>`) : ''}
       ${h.source === 'mine' ? `<button class="row danger" data-act="hw-del" data-key="${esc(key)}"><span class="row-ic">${icon('trash-2')}</span><span class="row-text"><b>${esc(t('Delete'))}</b></span></button>` : ''}
     </div>`);
 }
@@ -137,6 +147,8 @@ export function toggleHomework(key) {
   return v;
 }
 export function deleteHomework(key) {
+  const gone = myHomework().find((h) => `m${h.id}` === key);
+  if (gone?.cid) unshare(gone.cid);
   setMyHomework(myHomework().filter((h) => `m${h.id}` !== key));
   closeSheet();
   render();
@@ -482,6 +494,7 @@ export function openExam(e) {
       <h2>${esc(e.name || e.type || t('Exam'))}</h2>
       <p>${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}${e.start ? ` · ${fmtTime(e.start)}–${fmtTime(e.end)}` : ''} · ${esc(inDays(d))}</p>
       ${e.text ? `<div class="l-info">${icon('info')}<span>${esc(e.text)}</span></div>` : ''}
+      ${e.fromClass ? `<p class="d-by">${byLabel(e.by)}</p>` : ''}
     </div>
     <button class="ai-cta" data-act="ai-exam" data-id="${esc(examId(e))}"><span class="ai-orb">${icon('sparkles')}</span><span><b>${esc(t('Study with AI'))}</b><small>${esc(sums.length ? t('Uses your {n} lesson summaries', { n: sums.length }) : t('Explanations and practice questions'))}</small></span>${icon('chevron-right', 'row-chev')}</button>
     <div class="section-title">${icon('calendar-check')}${esc(t('Study plan'))}</div>

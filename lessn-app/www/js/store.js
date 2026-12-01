@@ -33,6 +33,8 @@ export const DEFAULTS = {
   aiFallback: true,
   pcSync: true,
   studyCheckins: true,
+  classAutoShare: true,
+  classServer: "",
   checkinDays: '7,3,1',
   checkinHour: 17,
   recAsk: true,

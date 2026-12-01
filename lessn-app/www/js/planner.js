@@ -7,6 +7,7 @@ import {
 import { native, hasNative } from './native.js';
 import { prepareDay, weekData, ownElement, holidayFor } from './data.js';
 import { render, setView } from './app.js';
+import { shareCheckbox, afterAddEvent, updateSharedEvent, unshare, inClass } from './classhub.js';
 
 const read = (k, d) => { try { const v = localStorage.getItem(`lessn:${k}`); return v ? JSON.parse(v) : d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(`lessn:${k}`, JSON.stringify(v)); } catch { toast(t('Storage is full'), 'err'); } };
@@ -177,6 +178,7 @@ export function openEventForm(id, prefill = {}) {
       ${formSelect('ev-repeat', [['none', t('Never')], ['weekly', t('Every week')], ['yearly', t('Every year')]], e.repeat || 'none')}
       <label class="lbl">${esc(t('Notes'))}</label>
       <textarea class="note" id="ev-notes" placeholder="${esc(t('Topics, room, what to bring…'))}">${esc(e.notes)}</textarea>
+      ${e.cid ? `<p class="hint">${icon('users', 'mini')}${esc(t('Shared with your class. Changes are shared too.'))}</p>` : `<div class="ev-share-wrap">${shareCheckbox('ev-share')}<small class="hint">${esc(t('Only tests, exams and presentations are shared.'))}</small></div>`}
       <button class="btn" data-act="ev-save" data-id="${esc(id || '')}">${esc(t('Save'))}</button>
       ${id ? `<button class="btn ghost danger-text" data-act="ev-del" data-id="${esc(id)}">${icon('trash-2')}${esc(t('Delete'))}</button>` : ''}
     </div>`, { full: true });
@@ -189,7 +191,11 @@ export function saveEvent(id) {
     id: id || `e${Date.now()}`, type, title, subject: $('#ev-subj').value, date: uOfIso($('#ev-date').value), start: $('#ev-start').value, end: $('#ev-end').value,
     remind: $('#ev-remind').value, repeat: $('#ev-repeat').value, notes: $('#ev-notes').value.trim(), t: Date.now(),
   };
+  const old = myEvents().find((x) => x.id === ev.id);
+  if (old?.cid) ev.cid = old.cid;
+  const share = $('#ev-share') ? $('#ev-share').checked : null;
   setEvents([...myEvents().filter((x) => x.id !== ev.id), ev]);
+  if (ev.cid) { if (examTypes.has(type)) updateSharedEvent(ev.id); else { unshare(ev.cid); setEvents(myEvents().map((x) => (x.id === ev.id ? { ...x, cid: undefined } : x))); } } else if (examTypes.has(type) && share) afterAddEvent(ev.id, true);
   CAL.sel = fromUntisDate(ev.date);
   CAL.month = new Date(CAL.sel.getFullYear(), CAL.sel.getMonth(), 1);
   closeSheet();
@@ -200,6 +206,8 @@ export function saveEvent(id) {
 }
 export async function deleteEvent(id) {
   if (!await uiConfirm(t('Delete this entry?'), { danger: true, ok: t('Delete') })) return;
+  const gone = myEvents().find((x) => x.id === id);
+  if (gone?.cid) unshare(gone.cid);
   setEvents(myEvents().filter((x) => x.id !== id));
   closeSheet(); ctxCache.t = 0; render(); reschedule();
 }
@@ -218,6 +226,8 @@ export function openEvent(id) {
       <button class="row" data-act="ai-cards" data-id="ev-${esc(e.id)}"><span class="row-ic tint" style="--c:#f76b15">${icon('file-text')}</span><span class="row-text"><b>${esc(t('Flashcards as PDF'))}</b></span>${icon('chevron-right', 'row-chev')}</button></div>` : ''}
     ${e.readonly ? `<p class="hint center">${esc(t('From a subscribed calendar'))}</p>` : `<div class="card">
       <button class="row" data-act="ev-edit" data-id="${esc(e.id)}"><span class="row-ic">${icon('pencil')}</span><span class="row-text"><b>${esc(t('Edit'))}</b></span></button>
+      ${isExam && inClass() && !e.cid ? `<button class="row" data-act="ev-share" data-id="${esc(e.id)}"><span class="row-ic">${icon('users')}</span><span class="row-text"><b>${esc(t('Share with my class'))}</b></span></button>` : ''}
+      ${e.cid ? `<div class="row"><span class="row-ic">${icon('users')}</span><span class="row-text"><b>${esc(t('Shared with your class'))}</b></span></div>` : ''}
       <button class="row" data-act="ev-ics" data-id="${esc(e.id)}"><span class="row-ic">${icon('share-2')}</span><span class="row-text"><b>${esc(t('Share or add to another calendar'))}</b></span></button>
       <button class="row danger" data-act="ev-del" data-id="${esc(e.id)}"><span class="row-ic">${icon('trash-2')}</span><span class="row-text"><b>${esc(t('Delete'))}</b></span></button>
     </div>`}`);

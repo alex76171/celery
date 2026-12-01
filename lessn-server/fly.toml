@@ -1,0 +1,20 @@
+# Deploy with:  fly launch --copy-config --no-deploy && fly volumes create lessn_data --size 1 && fly deploy
+app = "lessn-class"
+primary_region = "fra"
+
+[build]
+
+[env]
+  PORT = "8787"
+  DATA_DIR = "/data"
+
+[mounts]
+  source = "lessn_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0

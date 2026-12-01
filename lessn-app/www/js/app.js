@@ -27,6 +27,7 @@ import { renderLogin, bindLogin } from './login.js';
 import * as IS from './iserv-ui.js';
 import * as A from './assist.js';
 import * as FX from './focus.js';
+import * as CH from './classhub.js';
 
 const DESK_NAV = [['today', 'Home', 'house'], ['week', 'Timetable', 'calendar-days'], ['calendar', 'Calendar', 'calendar-heart'], ['tasks', 'Homework', 'clipboard-list'], ['exams', 'Exams', 'graduation-cap'], ['ai', 'AI helper', 'sparkles'],
   ['iserv', 'IServ', 'school'], ['is-chat', 'Messenger', 'messages-square'], ['is-mail', 'E-Mail', 'mail'], ['is-files', 'Files', 'folders'], ['grades', 'Grades', 'award'], ['recorder', 'Summaries', 'audio-lines'], ['pc', 'Phone', 'smartphone'], ['more', 'Menu', 'layout-grid']];
@@ -264,6 +265,7 @@ function onClick(e) {
   const d = el.dataset;
   if (d.act.startsWith('pc-') || d.act.startsWith('ph-')) { if (linkAction(d.act, d, el)) return; }
   if (d.act === 'focus') { closeSheet(true); FX.openFocus(); return; }
+  if ((d.act.startsWith('cls-') || ['hw-share', 'hw-unshare', 'ev-share'].includes(d.act)) && CH.classAction(d.act, d)) return;
   if (d.act === 'fx-goal-edit') { FX.editFocusGoal(); return; }
   if (d.act.startsWith('fx-') && FX.focusAction(d.act, d)) return;
   switch (d.act) {
@@ -666,6 +668,7 @@ async function startupExtras() {
   setTimeout(() => P.nameHolidaysWithAI(), 8000);
   P.handleLaunch();
   LK.refreshFeeds();
+  if (CH.inClass()) CH.startClassSync();
   if (!native || isDesktop()) return;
   const s = S.settings;
   if (!localStorage.getItem('lessn:recAsk10')) {

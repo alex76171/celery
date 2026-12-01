@@ -34,7 +34,17 @@ async function task(key, fn) {
   finally { S.loading--; render(); }
 }
 
-const initials = (name) => (String(name || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('') || '?').toUpperCase();
+/** "10a En+Ru" -> "ER", "10a Biologie" -> "BI", "Erdkunde Klasse 10a" -> "ER", "Max Müller" -> "MM", "Krakau 2027" -> "KR". */
+const initials = (name) => {
+  const raw = String(name || '?').trim();
+  // drop class names (10a, 5b, Q1, EF), years, "Klasse/Kurs/Class" and separators
+  let words = raw.split(/[\s\-–—_/|:,.()]+/).filter((w) => w && !/^(\d+[a-z]?|q\d|ef|klasse|kurs|class|jg|jahrgang)$/i.test(w) && /\p{L}/u.test(w));
+  words = words.flatMap((w) => (/\+/.test(w) ? w.split('+').filter(Boolean) : [w]));
+  if (!words.length) return (raw.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2) || '?').toUpperCase();
+  const letter = (w) => (w.match(/\p{L}/u) || [w[0]])[0];
+  const out = words.length > 1 ? letter(words[0]) + letter(words[1]) : words[0].replace(/[^\p{L}]/gu, '').slice(0, 2);
+  return out.toUpperCase();
+};
 const avatar = (name, cls = '') => `<span class="av ${cls}" style="--c:${PALETTE[hash(name) % PALETTE.length]}">${esc(initials(name))}</span>`;
 function when(ts) {
   const d = new Date(ts);
@@ -209,10 +219,10 @@ export function viewChats() {
   const list = I.rooms.filter((r) => !roomQuery || r.name.toLowerCase().includes(roomQuery.toLowerCase()));
   return `<div class="pad">
     <label class="search">${icon('search')}<input id="room-q" placeholder="${esc(t('Search chats'))}" value="${esc(roomQuery)}" autocomplete="off"></label>
-    <button class="fab" data-act="new-chat" aria-label="${esc(t('New chat'))}">${icon('square-pen')}</button>
     ${errBox('rooms')}
     ${(I.invites || []).length ? `<div class="section-title">${esc(t('Invitations'))}</div><div class="card">${I.invites.map((r) => `<div class="chat-row">${avatar(r.name, 'group')}<span class="chat-row-text"><b>${esc(r.name)}</b><span class="chat-row-bottom"><span>${esc(r.from ? t('Invited by {name}', { name: r.from }) : t('Invitation'))}</span></span></span><button class="btn small" data-act="room-join" data-id="${esc(r.id)}">${esc(t('Join'))}</button></div>`).join('')}</div>` : ''}
     ${list.length ? `<div class="card chat-list">${list.map(roomRow).join('')}</div>` : emptyState('message-square', t('No chats'))}
+    <button class="fab" data-act="new-chat" aria-label="${esc(t('New chat'))}">${icon('square-pen')}</button>
   </div>`;
 }
 export function filterRooms(q) {

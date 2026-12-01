@@ -4,6 +4,7 @@ import {
   toUntisDate, fromUntisDate, subjKey, subjName, subjLabel, colorFor, PALETTE, hash, store, emptyState, skeleton, badge,
   stagger, openSheet, seg,
 } from './core.js';
+import { classExams, byLabel } from './classhub.js';
 import { allHomework, hwDoneAny, homeExtras, examId } from './assist.js';
 import { calendarExams } from './planner.js';
 import {
@@ -379,24 +380,25 @@ function weekList(days, data) {
 // ---------------------------------------------------------------- Homework
 export function hwDone(h) { return hwDoneAny(h.key ? h : { ...h, key: `u${h.id}`, source: 'untis' }); }
 
-const SRC_ICON = { untis: '', mine: 'user', iserv: 'school' };
+const SRC_ICON = { untis: '', mine: 'user', iserv: 'school', class: 'users' };
 export function viewTasks() {
   const chips = seg('hwFilter', [['open', t('To do')], ['done', t('Done')], ['all', t('All')]], S.hwFilter, 'hw-filter');
   const fab = `<button class="fab" data-act="hw-add" aria-label="${esc(t('Add homework'))}">${icon('plus')}</button>`;
   const all = allHomework();
   if (!S.homework && !all.length) return `<div class="chips">${chips}</div><div class="pad">${skeleton(4)}${fab}</div>`;
   const today = toUntisDate(new Date());
-  let list = all.slice().sort((a, b) => a.due - b.due);
+  let list = all.slice().sort((a, b) => (Number(a.due) || 0) - (Number(b.due) || 0));
   if (S.hwFilter === 'open') list = list.filter((h) => !hwDoneAny(h));
   else if (S.hwFilter === 'done') list = list.filter(hwDoneAny).reverse();
   const open = all.filter((h) => !hwDoneAny(h) && h.due >= today).length;
   if (!list.length) {
     return `<div class="chips">${chips}</div><div class="pad">${S.hwFilter === 'open' ? emptyState('circle-check', t('All caught up'), t('No open homework. Tap + to add your own.')) : emptyState('clipboard-list', t('Nothing here'))}${fab}</div>`;
   }
-  const groups = {};
-  list.forEach((h) => { (groups[h.due] ||= []).push(h); });
+  // group by due day, in the order of the sorted list (object keys would reorder mixed number/string dates)
+  const groups = new Map();
+  list.forEach((h) => { const k = Math.round(Number(h.due)) || 0; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(h); });
   let i = 0;
-  const html = Object.entries(groups).map(([due, items]) => {
+  const html = [...groups.entries()].map(([due, items]) => {
     const d = fromUntisDate(Number(due));
     const overdue = Number(due) < today;
     return `<div class="group"><div class="group-head ${overdue ? 'bad' : ''}"${stagger(i++)}><b>${esc(relDay(d))}</b><span>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</span></div>
@@ -407,7 +409,7 @@ export function viewTasks() {
           <button class="hw-body" data-act="hw-open" data-key="${esc(h.key)}"><div class="hw-subj">${SRC_ICON[h.source] ? icon(SRC_ICON[h.source], 'mini') : ''}${esc(subjLabel(h.subject) || (h.source === 'iserv' ? t('IServ task') : t('Homework')))}</div>
             <div class="hw-text">${esc(h.text)}</div>
             ${h.remark ? `<div class="hw-remark">${esc(h.remark)}</div>` : ''}
-            <div class="hw-meta">${h.date ? esc(t('Given {d}', { d: fmt(fromUntisDate(h.date), { day: 'numeric', month: 'short' }) })) : ''}${h.teacher ? ` · ${esc(h.teacher)}` : ''}${h.attachments.length ? ` · ${h.attachments.length} ${esc(t('attachments'))}` : ''}</div>
+            <div class="hw-meta">${h.by ? `${byLabel(h.by)} · ` : ''}${h.date ? esc(t('Given {d}', { d: fmt(fromUntisDate(h.date), { day: 'numeric', month: 'short' }) })) : ''}${h.teacher ? ` · ${esc(h.teacher)}` : ''}${h.attachments.length ? ` · ${h.attachments.length} ${esc(t('attachments'))}` : ''}</div>
           </button>
           <button class="hw-ai" data-act="ai-homework" data-key="${esc(h.key)}" aria-label="${esc(t('Get help from AI'))}">${icon('sparkles')}</button></div>`;
       }).join('')}</div>`;
@@ -418,7 +420,10 @@ export function viewTasks() {
 // ---------------------------------------------------------------- Exams
 export function allExams() {
   const mine = store.myExams().map((e) => ({ ...e, mine: true }));
-  return [...(S.exams || []), ...mine, ...calendarExams().map((e) => ({ ...e, mine: true }))];
+  const own = [...(S.exams || []), ...mine, ...calendarExams().map((e) => ({ ...e, mine: true }))];
+  // classmates' tests, unless the same test is already known (same subject and day)
+  const known = new Set(own.map((e) => `${e.subject}|${e.date}`));
+  return [...own, ...classExams().filter((e) => !known.has(`${e.subject}|${e.date}`))];
 }
 
 function examCard(e, past, i) {
@@ -434,7 +439,8 @@ function examCard(e, past, i) {
       <div class="exam-name">${esc(e.name || e.type || t('Exam'))}</div>
       <div class="l-meta">${e.start ? `<span>${icon('clock')}${fmtTime(e.start)} – ${fmtTime(e.end)}</span>` : ''}${rooms ? `<span>${icon('map-pin')}${esc(rooms)}</span>` : ''}${teachers ? `<span>${icon('user')}${esc(teachers)}</span>` : ''}</div>
       ${e.text ? `<div class="l-info">${icon('info')}<span>${esc(e.text)}</span></div>` : ''}
-      ${e.mine ? `<div class="exam-foot">${badge({ cls: 'soft', icon: 'sparkles', text: t('From lesson summary') })}<button class="link-btn" data-act="del-myexam" data-id="${esc(e.id)}">${icon('trash-2')}</button></div>` : ''}
+      ${e.fromClass ? `<div class="exam-foot">${byLabel(e.by)}</div>` : ''}
+      ${e.fromCalendar ? `<div class="exam-foot">${badge({ cls: 'soft', icon: 'calendar-heart', text: t('In your calendar') })}</div>` : e.mine ? `<div class="exam-foot">${badge({ cls: 'soft', icon: 'sparkles', text: t('From lesson summary') })}<button class="link-btn" data-act="del-myexam" data-id="${esc(e.id)}">${icon('trash-2')}</button></div>` : ''}
     </div></div>`;
 }
 
