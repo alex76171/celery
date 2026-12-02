@@ -43,25 +43,35 @@ export const onLocalChange = (fn) => listeners.add(fn);
  * One sync round with the hub. api(path, opts) sends an authorised request to the PC.
  * Returns the list of item names that changed on this device.
  */
-export async function syncOnce(api, { secrets = true } = {}) {
+export async function syncOnce(api, { secrets = true, ns = 'sync', encode = null, decode = null } = {}) {
+  // ns: separate progress for the PC link ("sync") and the Lessn account ("srvsync"); encode/decode: e.g. encrypt secrets
+  const SEQK = ns === 'sync' ? SEQ : `lessn:${ns}:seq`;
   const m = meta();
-  const since = Number(localStorage.getItem(SEQ) || 0);
-  const lastPush = Number(localStorage.getItem('lessn:sync:pushed') || 0);
+  const since = Number(localStorage.getItem(SEQK) || 0);
+  const lastPush = Number(localStorage.getItem(`lessn:${ns}:pushed`) || 0);
   const items = {};
   for (const [name, t] of Object.entries(m)) {
     if (t <= lastPush && since) continue;
     if (!secrets && SECRET.includes(name)) continue;
     const raw = localStorage.getItem(KEY + name);
-    items[name] = { t, v: raw == null ? null : JSON.parse(raw) };
+    const v = raw == null ? null : JSON.parse(raw);
+    items[name] = { t, v: encode ? await encode(name, v) : v };
   }
   const started = Date.now();
   const res = await api('/api/sync', { method: 'POST', body: JSON.stringify({ since, items }) });
   const changed = [];
+  // decode first (may be async), then apply everything in one go
+  const incoming = [];
+  for (const [name, it] of Object.entries(res.items || {})) {
+    if (!SYNCED.includes(name) || (!secrets && SECRET.includes(name))) continue;
+    if ((m[name] || 0) >= it.t) continue;
+    let v = it.v;
+    if (decode) { try { v = await decode(name, v); } catch { continue; } }
+    incoming.push([name, { t: it.t, v }]);
+  }
   applying = true;
   try {
-    for (const [name, it] of Object.entries(res.items || {})) {
-      if (!SYNCED.includes(name) || (!secrets && SECRET.includes(name))) continue;
-      if ((m[name] || 0) >= it.t) continue;
+    for (const [name, it] of incoming) {
       let v = it.v;
       if (name === 'settings' && v) {
         const mine = readJson(KEY + 'settings', {});
@@ -74,9 +84,9 @@ export async function syncOnce(api, { secrets = true } = {}) {
     }
   } finally { applying = false; }
   origSet.call(localStorage, META, JSON.stringify(m));
-  origSet.call(localStorage, SEQ, String(res.seq || since));
-  origSet.call(localStorage, 'lessn:sync:pushed', String(started));
-  origSet.call(localStorage, 'lessn:sync:last', String(Date.now()));
+  origSet.call(localStorage, SEQK, String(res.seq || since));
+  origSet.call(localStorage, `lessn:${ns}:pushed`, String(started));
+  origSet.call(localStorage, `lessn:${ns}:last`, String(Date.now()));
   return changed;
 }
 

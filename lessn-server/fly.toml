@@ -1,12 +1,14 @@
-# Deploy with:  fly launch --copy-config --no-deploy && fly volumes create lessn_data --size 1 && fly deploy
-app = "lessn-class"
+# Deploy:  fly launch --copy-config --no-deploy  →  fly volumes create lessn_data --size 3  →  fly deploy
+# The whole server folder lives on the volume, so accounts, chats, builds and designs survive updates.
+app = "lessn"
 primary_region = "fra"
 
 [build]
 
 [env]
   PORT = "8787"
-  DATA_DIR = "/data"
+  LESSN_ROOT = "/data/lessn"
+  LESSN_TRUST_PROXY = "1"
 
 [mounts]
   source = "lessn_data"
@@ -15,6 +17,5 @@ primary_region = "fra"
 [http_service]
   internal_port = 8787
   force_https = true
-  auto_stop_machines = "stop"
-  auto_start_machines = true
-  min_machines_running = 0
+  auto_stop_machines = "off"
+  min_machines_running = 1

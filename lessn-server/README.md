@@ -1,52 +1,130 @@
-# Lessn Class Server
+# Lessn Server
 
-Shares homework and tests between students of the same class. When someone in your class adds homework or a test in Lessn, everyone in the class sees it, along with who added it.
+The online part of Lessn, one server for everyone (not one per class). It provides:
 
-## How it works
+- **Lessn accounts.** On a new phone or after a reinstall you sign in and everything comes back, and the setup is skipped. Logins and AI keys are stored encrypted with the user's password.
+- **Sync** of settings, homework, notes, chats, summaries and designs.
+- **Class sharing.** Homework and tests a classmate adds show up for the whole class, together with who added them.
+- **Messenger.** Direct chats, groups and an automatic class group, with:
+  - photos, files and voice messages
+  - polls, replies, reactions, edit, delete and pin
+  - read receipts, typing indicators and online status
+  - **calls, video calls and group meetings**, with screen sharing on PC
+- **Design gallery** where people publish and download themes, layouts and complete GUIs (`.gui`).
+- **App updates.** The apps check for a newer version, show a popup, and **Update** downloads and installs it.
+- A **website** with downloads, the **web app**, and a **secure admin panel**.
 
-- **Database**: one SQLite file (`data/lessn-class.db`), organized **school → class → entries**:
-  - `schools`: one row per school (WebUntis server and school name)
-  - `classes`: one row per class of a school (e.g. 10a)
-  - `members`: who joined the class (their name from WebUntis)
-  - `items`: homework and tests (subject, text, due date, start and end time, author, date added)
-- **Joining**: the app sends a short-lived **WebUntis token**, never the password. The server asks the school's WebUntis whether the token is real and takes the student's name from WebUntis, so nobody can post under someone else's name. Only `*.webuntis.com` servers are accepted (add others with `UNTIS_HOSTS`).
-- **Privacy**: a class only sees its own entries. Only the author can change or delete an entry. Deleted entries are removed for everyone. Sessions that haven't been used for 180 days are deleted.
+No packages are needed: **Node.js 22.13 or newer** is enough.
 
-## Run it
-
-You need [Node.js](https://nodejs.org) 22.13 or newer. There's nothing else to install.
+## Folder structure
 
 ```
-node server.js
+lessn-server/                     ← root
+├── data/
+│   └── <school number>/          WebUntis school number (or school name)
+│       └── <class>/              e.g. 10a
+│           ├── class.json        homework/tests shared in this class
+│           └── <student name>/
+│               ├── profile.json  name, class, school (no password)
+│               ├── sync/         app data: settings.json, myhw.json, notes.json, chats.json, …
+│               │                 (account.json, iserv.json and aikeys.json only encrypted)
+│               └── files/        photos/files/voice messages sent in the messenger
+├── builds/
+│   ├── android/                  Lessn-5.0.0.apk, Lessn-5.1.0.apk, … + releases.json (notes, required)
+│   └── windows/                  Lessn-Setup-5.0.0.exe, … + releases.json
+├── server/
+│   ├── server.js                 the main server (start this)
+│   ├── lib/                      accounts, messenger, gallery, updates, admin, …
+│   ├── web/                      website (index.html …) and web/app/ (the web app)
+│   ├── admin/                    admin panel
+│   ├── config/                   config.json (all settings) + admin.json (admin code hash)   ← made on first start
+│   ├── db/                       lessn.db (index: accounts, sign-ins, messenger, gallery)    ← made on first start
+│   └── logs/                     one log file per day                                        ← made on first start
+└── public/
+    └── design/                   themes/ layouts/ guis/ wallpapers/ icons/ fonts/
 ```
 
-The server listens on port 8787. Lessn needs an **https** address that everyone in the class can reach from the internet, so pick one of these:
+`server.js` creates every missing folder on start and writes a full log to the console and to `server/logs/`.
+
+## Start
+
+```
+node server/server.js          (or: npm start · Windows: start-windows.bat · Mac/Linux: ./start.sh)
+```
+
+On the **first start** the log shows the **admin code** (it's also in `server/config/ADMIN-CODE.txt`; delete that file after saving the code). Then open:
+
+- `http://localhost:8787/` for the website
+- `http://localhost:8787/app` for the web app
+- `http://localhost:8787/admin` for the admin panel
+
+Settings come from environment variables: `PORT` (default 8787), `LESSN_ROOT` (another root folder), `LESSN_TRUST_PROXY=1` (when it runs behind nginx/Caddy/Cloudflare), `LESSN_LOG_HTTP=1` (log every request).
+
+## Put it online (the apps need an https address)
 
 | Where | How |
 |---|---|
-| **Fly.io** (small free allowance, keeps data) | `fly launch --copy-config --no-deploy`, `fly volumes create lessn_data --size 1`, `fly deploy` |
-| **Any VPS / Raspberry Pi with Docker** | `docker build -t lessn-class .` then `docker run -d -p 8787:8787 -v lessn-data:/data --restart unless-stopped lessn-class`, behind Caddy/nginx for https |
-| **Your PC, temporarily** | `node server.js` plus a free tunnel, e.g. `cloudflared tunnel --url http://localhost:8787` (the address changes every time you restart it) |
+| **VPS / home server with Docker** | `docker build -t lessn .` then `docker run -d --name lessn -p 8787:8787 -v lessn-data:/lessn/data -v lessn-builds:/lessn/builds -v lessn-design:/lessn/public/design -v lessn-config:/lessn/server/config -v lessn-db:/lessn/server/db --restart unless-stopped lessn`, with [Caddy](https://caddyserver.com) in front for https (`lessn.example.org { reverse_proxy localhost:8787 }`) |
+| **Fly.io** | `fly launch --copy-config --no-deploy`, then `fly volumes create lessn_data --size 3`, then `fly deploy` |
+| **Your PC (for testing)** | `node server/server.js` plus `cloudflared tunnel --url http://localhost:8787` (gives a temporary https address) |
 
-Then in Lessn: **Menu → Class sharing**, enter the address (e.g. `https://lessn-class.fly.dev`) and tap **Join my class**. Use **Invite classmates** to send them the address.
+Keep a backup of `data/`, `builds/`, `public/design/` and `server/config/` + `server/db/`.
 
-To build the address into the app, so nobody has to type it, set `DEFAULT_CLASS_SERVER` in `lessn-app/www/js/classhub.js` and rebuild.
+## Put the server address into the apps (build option)
 
-## Settings (environment variables)
+1. In the repository root, open **`lessn.config.json`** and set `"serverUrl": "https://lessn.example.org"`.
+2. Build as usual. Every build writes the address into the app (`lessn-app/www/js/config.js`):
+   - Android: `cd lessn-app && npm run apk`
+   - Windows: `cd lessn-desktop && npm run dist`
+   - Web app: `cd lessn-web && node build.mjs --server` (also copies it to `lessn-server/server/web/app/`)
+   - For one build only: `LESSN_SERVER=https://… npm run apk`
+3. Users can still change the address in the app: **Menu → Settings → Server**.
 
-| Variable | Default | |
-|---|---|---|
-| `PORT` | `8787` | |
-| `DATA_DIR` | `./data` | Where the database file is kept. Back it up. |
-| `UNTIS_HOSTS` | | Extra WebUntis hosts to accept (comma separated), for schools with their own server |
-| `LESSN_VERIFY` | `untis` | `off` turns the WebUntis check off. **Only for testing**: then anyone can join any class. |
+If no address is set, the online features are hidden. If the server is offline or a feature is turned off in the admin panel, those features show up greyed out.
 
-## API (for developers)
+## Publish an update
 
-- `POST /api/join` `{ server, school, schoolName, klasseId, klasseName, token }` → `{ session, me, class }`
-- `GET /api/items?since=<seq>` → `{ seq, items }` (changes since the last call, deleted entries marked)
-- `POST /api/items` `{ kind: "homework"|"exam", subject, text, title, due: 20261204, start, end, type }`
-- `PATCH /api/items/:id`, `DELETE /api/items/:id` (author only)
-- `GET /api/class` (class name, school, members), `POST /api/leave`
+- **Admin panel → Updates → Publish a new version.** Choose `Lessn-5.1.0.apk` or `Lessn-Setup-5.1.0.exe` (the version must be in the file name), add what's new, and tick **Required** if old versions should lose the online features until they update.
+- Or copy the file into `builds/android/` / `builds/windows/`. The server picks up the newest version by itself.
+- **Minimum versions** (Admin panel → Updates): apps below them get "Update required". The app keeps working, but the account, messenger, gallery and class features pause until it updates.
+- On Android, **Update** downloads the APK and opens Android's installer (one-time permission "Install unknown apps"; the data stays). On Windows it downloads the installer, starts it and closes Lessn. **Updates must be signed with the same key as the installed app.**
 
-Use `Authorization: Bearer <session>` for everything except join. Run `node test.js` for the self-test.
+## Admin panel
+
+Sign in at `/admin` with the admin code. From there you can:
+
+- **Overview:** numbers, disk use, newest accounts, and announcements to every app (also as a message of the day).
+- **Accounts:** search; see devices, the files in the student's folder (`data/…`) and their content; block/unblock; make moderator; rename; change class; reset the password (gives a temporary one); allow a new WebUntis link; sign out everywhere; delete.
+- **Data & files:** browse `data/`, `builds/`, `public/` and `logs/`, view, edit (JSON/text), download and delete.
+- **Updates:** upload builds, set notes, required updates and minimum versions.
+- **Settings:** server name, public address, message of the day, new accounts on/off, the WebUntis check, extra WebUntis hosts, every feature on/off, upload limit, and **default settings for new app installs**. Everything else is editable as JSON.
+- **Design gallery:** hide, feature or delete entries.
+- **Messenger & reports:** reported messages (delete them) and the list of chats. Message contents stay private unless a message is reported.
+- **Logs:** live log with filters.
+- **Security:** change the admin code.
+
+How it's protected:
+
+- The code is stored only as a scrypt hash.
+- 5 tries per 15 minutes, and a lock after 10 wrong codes.
+- The session cookie is HttpOnly, SameSite=Strict and limited to `/admin`, and expires after 8 hours.
+- Every request needs an extra header, so other websites can't send commands.
+- A strict Content-Security-Policy is used, and all user data is escaped.
+- Every admin action is logged.
+
+**Always use https** in front of the server. Lost the code? Stop the server, delete `server/config/admin.json` and start again; a new code is printed.
+
+## Privacy and security
+
+- **Joining:** the app sends a short-lived WebUntis token, never the password. The server confirms it with the school's WebUntis (only `*.webuntis.com`, more in the settings) and takes the student's name from there.
+- **Passwords:** stored only as scrypt hashes. WebUntis/IServ logins and AI keys are encrypted on the device with the user's password (AES-256-GCM), so the server can't read them.
+- **Files:** messenger files can only be opened by members of the chat. Only authors can change or delete their class entries and messages; group admins can delete messages in their group.
+- **Calls:** audio and video go directly between the devices (WebRTC). The server only relays the connection setup. For very strict networks, add a TURN server under Settings → `iceServers`.
+
+## Test
+
+```
+node server/test.js
+```
+
+This runs the whole server once in a temporary folder: accounts, sync, classes, messenger, calls, gallery, updates and the admin panel.

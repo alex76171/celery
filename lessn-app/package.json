@@ -5,8 +5,9 @@
   "description": "A better WebUntis client for Android",
   "scripts": {
     "icons": "node tools/build-icons.mjs",
-    "sync": "npx cap sync android",
-    "apk": "npx cap sync android && cd android && ./gradlew assembleRelease"
+    "sync": "node tools/apply-config.mjs && npx cap sync android",
+    "apk": "node tools/apply-config.mjs && npx cap sync android && cd android && ./gradlew assembleRelease",
+    "config": "node tools/apply-config.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.0",

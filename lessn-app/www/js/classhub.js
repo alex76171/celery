@@ -1,93 +1,23 @@
 // Class sharing: homework and tests that classmates add show up for everyone in the class, with who added them.
-// Talks to a Lessn class server (lessn-server/), which keeps one database sorted by school -> class.
-// Joining uses a short-lived WebUntis token (never the password); the server checks it with WebUntis.
-import { S, t, esc, icon, toast, openSheet, closeSheet, rerenderSheet, uiConfirm, uiPrompt, store, toggle, subjLabel, toUntisDate } from './core.js';
+// Runs on the Lessn server with your Lessn account (the server keeps data/<school>/<class>/class.json).
+import { S, t, esc, icon, toast, openSheet, closeSheet, rerenderSheet, toggle, subjLabel, toUntisDate, emptyState } from './core.js';
+import { api, signedIn, has, whyNot, account, openAccount } from './srv.js';
 
-/** Built-in server address (empty: each user enters one; set it here when your class server is online). */
-export const DEFAULT_CLASS_SERVER = '';
-const CONF = 'lessn:classhub';      // device-only: session for this device
-const CACHE = 'lessn:classItems';   // device-only: { seq, items: { id: item } }
+const CACHE = 'lessn:classItems';   // device-only: { seq, items: { id: item }, cls, user }
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
-export const classConf = () => read(CONF, null);
-export const inClass = () => !!classConf()?.session;
-const cache = () => read(CACHE, { seq: 0, items: {} });
-const H = { busy: false, error: '', syncing: false, lastSync: 0 };
-
-async function call(path, { method = 'GET', body, conf = classConf() } = {}) {
-  const base = String(conf?.server || '').replace(/\/+$/, '');
-  if (!base) throw new Error(t('Enter the address of your class server first.'));
-  let r;
-  try {
-    r = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(conf?.session ? { Authorization: `Bearer ${conf.session}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  } catch { throw new Error(t('Class server not reachable. Check the address and your internet.')); }
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && conf?.session) { write(CONF, { ...conf, session: '' }); throw new Error(t('Your class login expired. Join your class again.')); }
-  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-  return j;
-}
-
-// ------------------------------------------------------------ join / leave
-async function classOfUser() {
-  const api = S.api;
-  if (!api.sessionId) await api.login();
-  let id = api.klasseId || S.account?.klasseId;
-  let list = [];
-  try { list = await api.elements('classes'); } catch { /* teachers only */ }
-  if (!id || id < 0) {
-    // no class in the login (some schools): let the student pick it
-    if (!list.length) throw new Error(t('WebUntis did not tell your class.'));
-    id = await pickClass(list);
-    if (!id) return null;
-  }
-  const k = list.find((x) => x.id === id);
-  return { id, name: k?.name || S.account?.element?.label || String(id) };
-}
-function pickClass(list) {
-  return new Promise((resolve) => {
-    H.pick = (v) => { H.pick = null; resolve(v); };
-    openSheet(() => `<h2 class="sheet-title">${icon('users')}${esc(t('Which class are you in?'))}</h2>
-      <div class="card">${list.slice(0, 200).map((k) => `<button class="row" data-act="cls-pick" data-id="${k.id}"><span class="row-text"><b>${esc(k.name)}</b><small>${esc(k.long || '')}</small></span></button>`).join('')}</div>`, { onClose: () => H.pick?.(null) });
-  });
-}
-export async function joinClass() {
-  const server = normServer(document.getElementById('cls-server')?.value || classConf()?.server || S.settings.classServer || DEFAULT_CLASS_SERVER || '');
-  if (!/^https?:\/\/[^\s]+$/.test(server)) { toast(t('Enter the address of your class server first.'), 'err'); return; }
-  H.busy = true; H.error = ''; rerenderSheet();
-  try {
-    await checkServer(server);
-    const k = await classOfUser();
-    if (!k) { H.busy = false; openClassSheet(); return; }
-    const token = await S.api.getToken();
-    if (!token) throw new Error(t('WebUntis did not give a login token. Try again later.'));
-    const a = S.account;
-    const host = String(a.server).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    const j = await call('/api/join', { method: 'POST', conf: { server }, body: { server: host, school: a.school, schoolName: a.schoolName, klasseId: k.id, klasseName: k.name, token, name: a.username } });
-    write(CONF, { server, session: j.session, me: j.me, cls: j.class, account: `${a.school}/${a.username}` });
-    S.settings.classServer = server; store.saveSettings(S.settings);
-    write(CACHE, { seq: 0, items: {} });
-    toast(t('You joined {c}', { c: j.class.name }));
-    await syncClass(true);
-    shareExisting();
-  } catch (e) { H.error = e.message; toast(t(e.message), 'err'); }
-  H.busy = false;
-  openClassSheet();
-}
-export async function leaveClass() {
-  if (!await uiConfirm(t('Leave the class? You will no longer see what classmates add. What you shared stays for them.'), { danger: true, ok: t('Leave') })) return;
-  try { await call('/api/leave', { method: 'POST' }); } catch { /* offline: forget it locally anyway */ }
-  localStorage.removeItem(CONF); localStorage.removeItem(CACHE);
-  closeSheet(true); rerender();
-}
+export const inClass = () => signedIn() && has('classes');
+const me = () => account()?.me?.username || '';
+const cache = () => { const c = read(CACHE, null); return c && c.user === me() ? c : { seq: 0, items: {}, cls: null, user: me() }; };
+export const classConf = () => ({ cls: cache().cls || { name: account()?.me?.class, school: account()?.me?.school, members: [] } });
+const H = { syncing: false, lastSync: 0 };
+const call = (path, o = {}) => api(path.replace(/^\/api\/items/, '/api/class/items'), o);
 
 // ------------------------------------------------------------ sync
 const rerender = () => import('./app.js').then((m) => m.render()).catch(() => {});
 /** Fetches what changed in the class since the last time. */
 export async function syncClass(quiet = true) {
-  const c = classConf();
-  if (!c?.session || H.syncing) return;
-  // signed in with another account (multi accounts): don't mix classes
-  if (S.account && c.account && c.account !== `${S.account.school}/${S.account.username}`) return;
+  if (!inClass() || H.syncing) return;
   H.syncing = true;
   try {
     const ca = cache();
@@ -105,7 +35,7 @@ export async function syncClass(quiet = true) {
       toast(fresh.length === 1 ? t('{name} added {what}', { name: f.by, what: `${subjLabel(f.subject) || ''} ${f.kind === 'exam' ? t('Test') : t('Homework')}`.trim() }) : t('{n} new entries from your class', { n: fresh.length }));
     }
     if (fresh.length || (j.items || []).length) rerender();
-    call('/api/class').then((cls) => { const cc = classConf(); if (cc) write(CONF, { ...cc, cls }); }).catch(() => {});
+    api('/api/class').then((cls) => { const cc = cache(); cc.cls = cls; write(CACHE, cc); }).catch(() => {});
   } catch (e) { if (!quiet) toast(t(e.message), 'err'); } finally { H.syncing = false; }
 }
 let started = false;
@@ -208,74 +138,39 @@ export function shareCheckbox(id) {
 // ------------------------------------------------------------ screen
 export function openClassSheet() {
   startClassSync();
+  if (inClass()) syncClass();
   openSheet(() => {
-    const c = classConf();
-    if (!c?.session) {
+    if (!inClass()) {
       return `<h2 class="sheet-title">${icon('users')}${esc(t('Class sharing'))}</h2>
-        <div class="link-hero small"><span class="link-ic">${icon('users')}</span><p>${esc(t('Homework and tests that someone in your class adds show up for everyone, with who added them. Your password is never sent: WebUntis confirms that you are in the class.'))}</p></div>
-        <label class="lbl">${esc(t('Class server'))}</label>
-        <input class="field" id="cls-server" inputmode="url" placeholder="https://lessn.example.org" value="${esc(c?.server || S.settings.classServer || DEFAULT_CLASS_SERVER)}">
-        <p class="hint">${esc(t('Ask a classmate for the address, or run your own server (see lessn-server in the Lessn download).'))}</p>
-        ${H.error ? `<div class="notice warn">${icon('circle-alert')}<span>${esc(t(H.error))}</span></div>` : ''}
-        <button class="btn" data-act="cls-join" ${H.busy ? 'disabled' : ''}>${icon(H.busy ? 'refresh-cw' : 'users', H.busy ? 'spin-ic' : '')}${esc(H.busy ? t('Joining…') : t('Join my class'))}</button>`;
+        <div class="link-hero small"><span class="link-ic">${icon('users')}</span><p>${esc(t('Homework and tests that someone in your class adds show up for everyone, with who added them.'))}</p></div>
+        ${has('accounts') ? `<p class="hint center">${esc(t('Sign in to your Lessn account to share with your class.'))}</p><button class="btn" data-act="account">${icon('user')}${esc(t('Lessn account'))}</button>` : emptyState('server', t('Not available'), whyNot('classes'))}`;
     }
-    const cls = c.cls || {};
+    const cls = classConf().cls || {};
     const mem = cls.members || [];
-    const n = classItems().filter((x) => !x.mine).length;
+    const n = Object.values(cache().items).filter((x) => !x.mine).length;
     return `<h2 class="sheet-title">${icon('users')}${esc(t('Class {c}', { c: cls.name || '' }))}</h2>
       <div class="card pc-card"><span class="pc-ic on">${icon('users')}</span><div><b>${esc(cls.school || '')}</b><small>${esc(mem.length === 1 ? t('1 member') : t('{n} members', { n: mem.length }))} · ${esc(t('{n} shared entries', { n }))}</small></div>
         <button class="icon-btn" data-act="cls-sync" aria-label="${esc(t('Sync now'))}">${icon('refresh-cw', H.syncing ? 'spin-ic' : '')}</button></div>
       <div class="card">${toggle('classAutoShare', t('Share what I add automatically'), t('Homework and tests you add go to your class (you can still untick it each time)'))}</div>
       <div class="section-title">${icon('users')}${esc(t('In this class'))}</div>
-      <div class="card cls-members">${mem.map((m) => `<span class="cls-member ${m.active ? '' : 'idle'}">${esc(m.name)}</span>`).join('')}</div>
+      <div class="card cls-members">${mem.map((m) => `<span class="cls-member ${m.active ? '' : 'idle'}">${esc(m.name)}</span>`).join('') || `<small>${esc(t('Loading…'))}</small>`}</div>
       <div class="card">
-        <button class="row" data-act="cls-invite"><span class="row-ic">${icon('share-2')}</span><span class="row-text"><b>${esc(t('Invite classmates'))}</b><small>${esc(t('Send them the server address'))}</small></span></button>
-        <button class="row danger" data-act="cls-leave"><span class="row-ic">${icon('log-out')}</span><span class="row-text"><b>${esc(t('Leave class'))}</b></span></button>
-      </div>
-      <div class="card"><button class="row" data-act="cls-server"><span class="row-ic">${icon('server')}</span><span class="row-text"><b>${esc(t('Class server'))}</b><small>${esc(c.server.replace(/^https?:\/\//, ''))}</small></span><span class="link">${esc(t('Change'))}</span></button></div>`;
+        <button class="row" data-act="cls-invite"><span class="row-ic">${icon('share-2')}</span><span class="row-text"><b>${esc(t('Invite classmates'))}</b><small>${esc(t('They install Lessn and create an account: they land in this class automatically'))}</small></span></button>
+        <button class="row" data-act="lm-class"><span class="row-ic">${icon('messages-square')}</span><span class="row-text"><b>${esc(t('Class chat'))}</b></span>${icon('chevron-right', 'row-chev')}</button>
+      </div>`;
   });
 }
-/** Checks that an address really is a Lessn class server. */
-async function checkServer(server) {
-  let j;
-  try { const r = await fetch(`${server}/api/health`); j = await r.json(); } catch { throw new Error(t('Class server not reachable. Check the address and your internet.')); }
-  if (j?.app !== 'lessn-class-server') throw new Error(t('This is not a Lessn class server.'));
-}
-const normServer = (v) => { let x = String(v || '').trim().replace(/\/+$/, ''); if (x && !/^https?:\/\//i.test(x)) x = `https://${x}`; return x; };
-/** Set or change the class server address (Menu → Settings, or in Class sharing). */
-export async function setServer() {
-  const c = classConf();
-  const cur = c?.server || S.settings.classServer || DEFAULT_CLASS_SERVER || '';
-  const v = await uiPrompt(t('Address of your class server'), cur, { placeholder: 'https://lessn-class.fly.dev' });
-  if (v == null) return;
-  const server = normServer(v);
-  if (server === cur) return;
-  if (server) {
-    try { await checkServer(server); } catch (e) { toast(t(e.message), 'err'); return; }
-  }
-  S.settings.classServer = server; store.saveSettings(S.settings);
-  if (c?.session) {
-    // joined on the old server: leave it there and join on the new one
-    try { await call('/api/leave', { method: 'POST' }); } catch { /* old server gone */ }
-    localStorage.removeItem(CONF); localStorage.removeItem(CACHE);
-    if (server) { toast(t('Server changed. Joining your class there…')); openClassSheet(); await joinClass(); return; }
-  }
-  toast(server ? t('Class server saved') : t('Class server removed'));
-  rerender();
-  if (document.getElementById('cls-server')) { document.getElementById('cls-server').value = server; }
-}
 async function invite() {
-  const c = classConf();
-  const text = t('Join our class in Lessn: Menu → Class sharing, then enter this server: {s}', { s: c.server });
+  const { serverUrl } = await import('./srv.js');
+  const text = t('Join our class in Lessn: install it from {s}, then Menu → Lessn account → Create account.', { s: serverUrl() });
   try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast(t('Copied')); } } catch { /* cancelled */ }
 }
 /** Click handler for this feature. */
 export function classAction(act, d) {
   const A = {
     'cls-open': () => { closeSheet(true); openClassSheet(); },
-    'cls-join': joinClass, 'cls-server': setServer, 'cls-leave': leaveClass, 'cls-invite': invite,
+    'cls-invite': invite, 'cls-account': openAccount,
     'cls-sync': async () => { await syncClass(false); rerenderSheet(); },
-    'cls-pick': () => { const f = H.pick; H.pick = null; closeSheet(true); f?.(Number(d.id)); },
     'hw-share': () => shareHomework(d.id), 'hw-unshare': () => unshareHomework(d.id),
     'ev-share': () => shareEvent(d.id),
   };
@@ -285,3 +180,11 @@ export function classAction(act, d) {
 }
 /** Small "by Lena" label. */
 export const byLabel = (name) => (name ? `<span class="by-label">${icon('users', 'mini')}${esc(t('by {name}', { name }))}</span>` : '');
+/** Home block: what classmates added in the last days. */
+export function classHomeBlock() {
+  if (!inClass()) return '';
+  const since = Date.now() - 3 * 86400000;
+  const list = Object.values(cache().items).filter((x) => !x.mine && x.created > since).sort((a, b) => b.created - a.created).slice(0, 4);
+  if (!list.length) return '';
+  return `<div class="section-title">${icon('users')}${esc(t('New from your class'))}</div><div class="card">${list.map((x) => `<div class="d-row"><span class="dot-c" style="--c:var(--accent)"></span><div><span>${esc((x.title || x.text).slice(0, 70))}</span><small>${esc(subjLabel(x.subject) || (x.kind === 'exam' ? t('Test') : t('Homework')))} · ${byLabel(x.by)}</small></div></div>`).join('')}</div>`;
+}

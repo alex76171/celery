@@ -957,6 +957,49 @@ public class LessnPlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * App update: downloads the new APK from the Lessn server and opens Android's installer.
+     * Android asks once for "Install unknown apps" for Lessn; then the update installs over the old app (data is kept).
+     */
+    @PluginMethod
+    public void installUpdate(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || !url.startsWith("http")) { call.reject("No update address"); return; }
+        if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
+            Intent s = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { getContext().startActivity(s); } catch (Exception ignored) { }
+            call.reject("permission");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                File dir = new File(getContext().getCacheDir(), "updates");
+                dir.mkdirs();
+                for (File old : dir.listFiles() == null ? new File[0] : dir.listFiles()) old.delete();
+                File out = new File(dir, "Lessn-update.apk");
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(20000); c.setReadTimeout(60000);
+                if (c.getResponseCode() >= 400) throw new Exception("Download failed (" + c.getResponseCode() + ")");
+                long total = c.getContentLengthLong(), got = 0, lastSent = 0;
+                try (java.io.InputStream in = c.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(out)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        o.write(buf, 0, n); got += n;
+                        if (total > 0 && got - lastSent > total / 50) { lastSent = got; JSObject pr = new JSObject(); pr.put("done", got); pr.put("total", total); notifyListeners("updateProgress", pr); }
+                    }
+                }
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", out);
+                Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "Update failed" : e.getMessage());
+            }
+        }).start();
+    }
+
     /** Opens a cached file in another app (PDF viewer, Office, gallery…). */
     @PluginMethod
     public void openFile(PluginCall call) {

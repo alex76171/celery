@@ -46,6 +46,7 @@ export const native = {
   treeDelete: (opts) => call('treeDelete', opts),
   treeMkdir: (opts) => call('treeMkdir', opts),
   notify: (opts) => call('notify', opts),
+  installUpdate: (opts) => call('installUpdate', opts),
   oauthListen: (opts) => call('oauthListen', opts),
   takeLaunch: () => call('takeLaunch').catch(() => ({})),
   takeRecordings: () => call('takeRecordings').catch(() => ({ items: [] })),

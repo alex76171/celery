@@ -5,7 +5,7 @@ import { pad, toUntisDate, fromUntisDate } from './api.js';
 import { store } from './store.js';
 
 export { pad, toUntisDate, fromUntisDate, store };
-export const VERSION = '4.2.1';
+export const VERSION = '5.0.0';
 
 // ---------------------------------------------------------------- basics
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -194,6 +194,12 @@ export function applyTheme() {
   root.dataset.density = s.density;
   root.dataset.font = !s.font || s.font === 'theme' ? meta.font : s.font;
   root.dataset.anim = s.animations ? '1' : '0';
+  root.dataset.iconanim = s.iconAnim !== false && s.animations ? '1' : '0';
+  root.dataset.bg = s.bgStyle || 'soft';
+  root.dataset.cards = s.cardStyle || 'filled';
+  root.dataset.header = s.headerSize || 'large';
+  root.dataset.nav = s.navStyle || 'bar';
+  root.dataset.navlabels = s.navLabels || 'always';
   root.lang = s.lang;
   root.dir = s.lang === 'ar' ? 'rtl' : 'ltr';
   root.style.setProperty('--accent', s.accent);
@@ -319,10 +325,11 @@ export function openMenu(anchor, options, value, onPick, title = '') {
   closeMenu();
   const root = menuRoot();
   menuState = { onPick };
-  // options: [value, label, sub?, tag?]  tag: { text, cls } shown as a pill (e.g. "Free")
-  const item = ([v, l, sub, tag]) => `<button type="button" class="pop-item ${sub ? 'two' : ''} ${String(v) === String(value) ? 'on' : ''}" data-v="${esc(v)}" data-q="${esc(`${v} ${l} ${tag?.text || ''}`.toLowerCase())}"><span class="pi-main"><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${tag ? `<em class="pi-tag ${esc(tag.cls || '')}">${esc(tag.text)}</em>` : ''}${String(v) === String(value) ? icon('check') : ''}</button>`;
-  // phones: a full-screen picker; PC and tablets: a popover next to the button
-  const full = !document.documentElement.classList.contains('desktop') && window.innerWidth < 760;
+  // options: [value, label, sub?, tag?, icon?]  tag: { text, cls } shown as a pill (e.g. "Free")
+  // every row comes in one after another; its icon (or the round selector) has its own little animation
+  const item = ([v, l, sub, tag, ic], i) => { const on = String(v) === String(value); return `<button type="button" class="pop-item ${sub ? 'two' : ''} ${on ? 'on' : ''}" style="--i:${Math.min(i, 14)}" data-v="${esc(v)}" data-q="${esc(`${v} ${l} ${tag?.text || ''}`.toLowerCase())}">${ic ? `<span class="pi-ic">${icon(ic)}</span>` : `<span class="pi-radio">${on ? icon('check') : ''}</span>`}<span class="pi-main"><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${tag ? `<em class="pi-tag ${esc(tag.cls || '')}">${esc(tag.text)}</em>` : ''}${ic && on ? icon('check', 'pi-check') : ''}</button>`; };
+  // phones: a full-screen picker (or a small popup if chosen in Customize); PC and tablets: a popover next to the button
+  const full = !document.documentElement.classList.contains('desktop') && window.innerWidth < 760 && S.settings?.menuStyle !== 'pop';
   const search = options.length > (full ? 9 : 12);
   root.innerHTML = `<div class="menu-scrim"></div><div class="pop-menu ${full ? 'full' : ''} ${search ? 'has-search' : ''}" role="listbox">${full ? `<div class="pop-head"><button type="button" class="icon-btn pop-close" aria-label="${esc(t('Close'))}">${icon('x')}</button><b>${esc(title || t('Choose'))}</b><span></span></div>` : title ? `<div class="pop-title">${esc(title)}</div>` : ''}${search ? `<label class="pop-search">${icon('search')}<input type="search" placeholder="${esc(t('Search'))}" autocomplete="off" autocapitalize="off"></label>` : ''}<div class="pop-list">${options.map(item).join('')}</div></div>`;
   const pop = $('.pop-menu', root);
@@ -386,16 +393,17 @@ export function uiConfirm(message, { ok = t('OK'), cancel = t('Cancel'), danger 
   return dialog(`${title ? `<h3>${esc(title)}</h3>` : ''}<p>${esc(message)}</p>`, [[cancel, false, 'ghost'], [ok, true, danger ? 'danger' : '']]);
 }
 /** Themed text input dialog. Resolves the text or null. */
-export function uiPrompt(message, value = '', { ok = t('OK'), cancel = t('Cancel'), multiline = false, placeholder = '' } = {}) {
+export function uiPrompt(message, value = '', { ok = t('OK'), cancel = t('Cancel'), multiline = false, placeholder = '', type = 'text' } = {}) {
   const field = multiline
     ? `<textarea class="note" id="dlg-input" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`
-    : `<input class="field" id="dlg-input" value="${esc(value)}" placeholder="${esc(placeholder)}">`;
+    : `<input class="field" id="dlg-input" type="${type === 'password' ? 'password' : 'text'}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${type === 'password' ? 'autocomplete="current-password"' : ''}>`;
   return dialog(`<p>${esc(message)}</p>${field}`, [[cancel, null, 'ghost'], [ok, 'input', '']], true);
 }
 function dialog(html, buttons, focus = false) {
   return new Promise((resolve) => {
     let root = $('#dialog-root');
     if (!root) { root = document.createElement('div'); root.id = 'dialog-root'; document.body.appendChild(root); }
+    clearTimeout(dialog.clearTimer); // a dialog right after another one must not be wiped by the old one's closing
     root.innerHTML = `<div class="dlg-scrim"></div><div class="dlg" role="dialog">${html}<div class="dlg-btns">${buttons.map(([l, , cls], i) => `<button type="button" class="btn small ${cls}" data-i="${i}">${esc(l)}</button>`).join('')}</div></div>`;
     root.getBoundingClientRect();
     root.classList.add('open');
@@ -404,7 +412,7 @@ function dialog(html, buttons, focus = false) {
     const finish = (v) => {
       root.classList.remove('open');
       dialog.close = null;
-      setTimeout(() => { root.innerHTML = ''; }, 200);
+      dialog.clearTimer = setTimeout(() => { root.innerHTML = ''; }, 200);
       resolve(v);
     };
     dialog.close = () => finish(buttons[0][1]);

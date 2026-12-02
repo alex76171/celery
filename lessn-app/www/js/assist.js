@@ -544,21 +544,21 @@ export function togglePlanTask(k) {
 }
 
 // ================================================================ Home: day plan sections
-export function homeExtras() {
+export function homeExtras() { return Object.values(homeBlocks()).join(''); }
+/** Home sections by id (the user orders and hides them in Customize → Layout). */
+export function homeBlocks() {
   const today = toUntisDate(new Date());
   const tomorrow = toUntisDate(addDays(new Date(), 1));
-  const out = [];
-  const fx = focusPill();
-  if (fx) out.push(fx);
+  const B = {};
+  const out = { push: () => {} };
+  B.focus = focusPill();
   // "Have you studied for …?" and "Record the next lesson?"
-  const ci = checkinCard();
-  if (ci) out.push(ci);
-  const rec = recordNextCard();
-  if (rec) out.push(rec);
+  B.checkin = checkinCard() || '';
+  B.record = recordNextCard() || '';
   // homework due today / tomorrow / overdue
   const due = allHomework().filter((h) => !hwDoneAny(h) && h.due <= tomorrow && h.due >= today - 7).sort((a, b) => a.due - b.due);
   if (due.length) {
-    out.push(`<div class="section-title">${icon('list-checks')}${esc(t('Homework due'))}</div><div class="card">${due.slice(0, 5).map((h) => `<button class="d-row tap" data-act="hw-open" data-key="${esc(h.key)}" style="--c:${colorFor(h.subject)}">
+    B.homework = (`<div class="section-title">${icon('list-checks')}${esc(t('Homework due'))}</div><div class="card">${due.slice(0, 5).map((h) => `<button class="d-row tap" data-act="hw-open" data-key="${esc(h.key)}" style="--c:${colorFor(h.subject)}">
       <span class="dot-c"></span><div><span>${esc(h.text.split('\n')[0].slice(0, 70))}</span><small>${esc(subjLabel(h.subject) || (h.source === 'iserv' ? 'IServ' : t('Homework')))} · <b class="${h.due < today ? 'bad' : ''}">${esc(relDay(fromUntisDate(h.due)))}</b></small></div></button>`).join('')}</div>`);
   }
   // study plan tasks for today
@@ -571,15 +571,16 @@ export function homeExtras() {
     if (day) (day.tasks || []).forEach((task, i) => study.push({ k: `${id}|${day.date}|${i}`, task, subject: p.subject, title: day.title, examDate: p.examDate }));
   }
   if (study.length) {
-    out.push(`<div class="section-title">${icon('graduation-cap')}${esc(t('Study today'))}</div><div class="card">${study.map((x) => `<button class="plan-task row-like ${doneMap[x.k] ? 'done' : ''}" data-act="plan-toggle" data-k="${esc(x.k)}" style="--c:${colorFor(x.subject)}">
+    B.study = (`<div class="section-title">${icon('graduation-cap')}${esc(t('Study today'))}</div><div class="card">${study.map((x) => `<button class="plan-task row-like ${doneMap[x.k] ? 'done' : ''}" data-act="plan-toggle" data-k="${esc(x.k)}" style="--c:${colorFor(x.subject)}">
       <span class="check">${icon('check')}</span><span><b>${esc(x.task)}</b><small>${esc(subjLabel(x.subject))} · ${esc(t('Exam'))} ${esc(inDays(fromUntisDate(x.examDate)))}</small></span></button>`).join('')}</div>`);
   }
   // IServ notifications
   const notes = (S.iservData?.notifications || []).filter((n) => !n.read).slice(0, 3);
   if (notes.length) {
-    out.push(`<div class="section-title">${icon('bell')}IServ</div><div class="card">${notes.map((n) => `<button class="d-row tap unread" data-act="is-note" data-id="${esc(n.id)}" data-url="${esc(n.url)}">${icon('bell')}<div><span>${esc(n.title)}</span><small>${esc(n.text)}</small></div></button>`).join('')}</div>`);
+    B.iserv = (`<div class="section-title">${icon('bell')}IServ</div><div class="card">${notes.map((n) => `<button class="d-row tap unread" data-act="is-note" data-id="${esc(n.id)}" data-url="${esc(n.url)}">${icon('bell')}<div><span>${esc(n.title)}</span><small>${esc(n.text)}</small></div></button>`).join('')}</div>`);
   }
-  return out.join('');
+  void out;
+  return B;
 }
 
 // ================================================================ tabs
@@ -594,28 +595,30 @@ export const TAB_DEFS = {
   grades: { label: 'Grades', icon: 'award' },
   attendance: { label: 'Attendance', icon: 'calendar-check' },
   recorder: { label: 'Recorder', icon: 'mic' },
+  msgs: { label: 'Messenger', icon: 'messages-square', feature: 'messenger' },
+  customize: { label: 'Customize', icon: 'paintbrush' },
 };
-export const userTabs = () => (S.settings.tabs || ['today', 'week', 'tasks', 'exams']).filter((x) => TAB_DEFS[x]).slice(0, 4);
+export const userTabs = () => (S.settings.tabs || ['today', 'week', 'tasks', 'exams']).filter((x) => TAB_DEFS[x]).slice(0, 5);
 
 export function openTabEditor() {
   openSheet(() => {
     const tabs = userTabs();
     const rest = Object.keys(TAB_DEFS).filter((k) => !tabs.includes(k));
     return `<h2 class="sheet-title">${icon('layout-grid')}${esc(t('Tabs'))}</h2>
-    <p class="hint">${esc(t('Pick up to 4 tabs. Menu is always there, so you can still reach everything.'))}</p>
+    <p class="hint">${esc(t('Pick up to 5 tabs. Menu is always there, so you can still reach everything.'))}</p>
     <div class="card">${tabs.map((k, i) => `<div class="row tab-edit"><span class="row-ic">${icon(TAB_DEFS[k].icon)}</span><span class="row-text"><b>${esc(t(TAB_DEFS[k].label))}</b></span>
       <button class="icon-btn" data-act="tab-move" data-k="${k}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>${icon('chevron-up')}</button>
       <button class="icon-btn" data-act="tab-move" data-k="${k}" data-dir="1" ${i === tabs.length - 1 ? 'disabled' : ''}>${icon('chevron-down')}</button>
       <button class="icon-btn danger-ic" data-act="tab-remove" data-k="${k}" ${tabs.length <= 1 ? 'disabled' : ''}>${icon('x')}</button></div>`).join('')}
       <div class="row tab-edit static"><span class="row-ic">${icon('layout-grid')}</span><span class="row-text"><b>${esc(t('Menu'))}</b><small>${esc(t('Always shown'))}</small></span></div></div>
-    ${rest.length ? `<div class="section-title">${esc(t('Add a tab'))}</div><div class="card">${rest.map((k) => `<button class="row" data-act="tab-add" data-k="${k}" ${tabs.length >= 4 ? 'disabled' : ''}><span class="row-ic">${icon(TAB_DEFS[k].icon)}</span><span class="row-text"><b>${esc(t(TAB_DEFS[k].label))}</b></span>${icon('plus', 'row-chev')}</button>`).join('')}</div>` : ''}
-    ${tabs.length >= 4 ? `<p class="hint">${esc(t('Remove a tab first to add another one.'))}</p>` : ''}`;
+    ${rest.length ? `<div class="section-title">${esc(t('Add a tab'))}</div><div class="card">${rest.map((k) => `<button class="row" data-act="tab-add" data-k="${k}" ${tabs.length >= 5 ? 'disabled' : ''}><span class="row-ic">${icon(TAB_DEFS[k].icon)}</span><span class="row-text"><b>${esc(t(TAB_DEFS[k].label))}</b></span>${icon('plus', 'row-chev')}</button>`).join('')}</div>` : ''}
+    ${tabs.length >= 5 ? `<p class="hint">${esc(t('Remove a tab first to add another one.'))}</p>` : ''}`;
   });
 }
 export function editTabs(action, k, dir) {
   const tabs = userTabs();
   if (action === 'remove' && tabs.length > 1) tabs.splice(tabs.indexOf(k), 1);
-  if (action === 'add' && tabs.length < 4 && !tabs.includes(k)) tabs.push(k);
+  if (action === 'add' && tabs.length < 5 && !tabs.includes(k)) tabs.push(k);
   if (action === 'move') { const i = tabs.indexOf(k); const j = i + dir; if (j >= 0 && j < tabs.length) [tabs[i], tabs[j]] = [tabs[j], tabs[i]]; }
   S.settings.tabs = tabs;
   store.saveSettings(S.settings);

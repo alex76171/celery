@@ -1,2 +1,12 @@
-data/
+# created by the server at runtime
+data/*
+!data/.gitkeep
+server/config/
+server/db/
+server/logs/
+builds/android/*
+builds/windows/*
+!builds/android/.gitkeep
+!builds/windows/.gitkeep
+public/design/*/*.gui
 node_modules/

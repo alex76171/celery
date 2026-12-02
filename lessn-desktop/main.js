@@ -113,6 +113,11 @@ function createWindow(show = true) {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:|^mailto:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) { e.preventDefault(); shell.openExternal(url); } });
   win.webContents.session.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'].includes(perm)));
+  win.webContents.session.setPermissionCheckHandler((_wc, perm) => ['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'].includes(perm));
+  // screen sharing in meetings: share the whole first screen (Windows shows the usual capture border)
+  win.webContents.session.setDisplayMediaRequestHandler((_req, cb) => {
+    require('electron').desktopCapturer.getSources({ types: ['screen'] }).then((src) => cb(src[0] ? { video: src[0], audio: process.platform === 'win32' ? 'loopback' : undefined } : {})).catch(() => cb({}));
+  });
   win.webContents.on('before-input-event', (_e, input) => { if (input.type === 'keyDown' && input.key === 'F12' && input.control && input.shift) win.webContents.toggleDevTools(); });
 }
 function showWindow() { if (!win) createWindow(); win.show(); if (win.isMinimized()) win.restore(); win.focus(); }
@@ -199,6 +204,25 @@ const DESKTOP_ONLY = {
   autostart: ({ on }) => { if (on !== undefined) app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); updateTray(); return app.getLoginItemSettings().openAtLogin; },
   setTheme: ({ dark }) => { store.set('dark', !!dark); },
   quit: () => { quitting = true; app.quit(); },
+  /** App update: downloads the new installer from the Lessn server, starts it and closes Lessn. */
+  installUpdate: async ({ url }) => {
+    if (!/^https?:\/\//.test(url || '')) throw new Error('No update address');
+    const file = path.join(app.getPath('temp'), `Lessn-Update-${Date.now()}.exe`);
+    const r = await net.fetch(url);
+    if (!r.ok) throw new Error(`Download failed (${r.status})`);
+    const total = Number(r.headers.get('content-length')) || 0;
+    const out = fs.createWriteStream(file);
+    let got = 0; let last = 0;
+    for await (const chunk of r.body) {
+      out.write(Buffer.from(chunk)); got += chunk.length;
+      if (total && got - last > total / 50) { last = got; win?.webContents.send('hub-event', { type: 'update-progress', data: { done: got, total } }); }
+    }
+    await new Promise((res) => out.end(res));
+    if (fs.statSync(file).size < 1024 || fs.readFileSync(file).subarray(0, 2).toString() !== 'MZ') throw new Error('The downloaded file is not a Windows installer');
+    require('node:child_process').spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => { quitting = true; app.quit(); }, 800);
+    return { ok: true };
+  },
   version: () => ({ version: VERSION, os: `${os.type()} ${os.release()}` }),
 };
 ipcMain.handle('native', async (_e, name, args) => {

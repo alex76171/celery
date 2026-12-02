@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Lessn Admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<script src="/admin/admin.js" defer></script>
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="login-form" class="login-card" autocomplete="off">
+    <div class="logo">L</div>
+    <h1>Lessn Admin</h1>
+    <p>Enter the admin code from the server's start log (or <code>server/config/ADMIN-CODE.txt</code>).</p>
+    <input id="code" type="password" placeholder="Admin code" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    <p id="login-err" class="err"></p>
+  </form>
+</div>
+<div id="app" class="app hidden">
+  <nav class="side">
+    <div class="brand"><span class="logo small">L</span><b>Lessn Admin</b></div>
+    <button data-tab="overview" class="on">Overview</button>
+    <button data-tab="accounts">Accounts</button>
+    <button data-tab="files">Data &amp; files</button>
+    <button data-tab="updates">Updates</button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="gallery">Design gallery</button>
+    <button data-tab="messenger">Messenger &amp; reports</button>
+    <button data-tab="logs">Logs</button>
+    <button data-tab="security">Security</button>
+    <button id="logout" class="ghost">Sign out</button>
+  </nav>
+  <main id="main"></main>
+</div>
+<div id="toast" class="toast"></div>
+<div id="modal" class="modal hidden"><div class="modal-card"><button class="x" id="modal-x">×</button><div id="modal-body"></div></div></div>
+</body>
+</html>

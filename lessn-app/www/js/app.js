@@ -28,23 +28,26 @@ import * as IS from './iserv-ui.js';
 import * as A from './assist.js';
 import * as FX from './focus.js';
 import * as CH from './classhub.js';
+import * as CZ from './customize.js';
+import * as SRV from './srv.js';
+import * as MSG from './messenger.js';
 
 const DESK_NAV = [['today', 'Home', 'house'], ['week', 'Timetable', 'calendar-days'], ['calendar', 'Calendar', 'calendar-heart'], ['tasks', 'Homework', 'clipboard-list'], ['exams', 'Exams', 'graduation-cap'], ['ai', 'AI helper', 'sparkles'],
-  ['iserv', 'IServ', 'school'], ['is-chat', 'Messenger', 'messages-square'], ['is-mail', 'E-Mail', 'mail'], ['is-files', 'Files', 'folders'], ['grades', 'Grades', 'award'], ['recorder', 'Summaries', 'audio-lines'], ['pc', 'Phone', 'smartphone'], ['more', 'Menu', 'layout-grid']];
+  ['iserv', 'IServ', 'school'], ['is-chat', 'Messenger', 'messages-square'], ['is-mail', 'E-Mail', 'mail'], ['is-files', 'Files', 'folders'], ['grades', 'Grades', 'award'], ['recorder', 'Summaries', 'audio-lines'], ['msgs', 'Lessn Chat', 'messages-square'], ['pc', 'Phone', 'smartphone'], ['customize', 'Customize', 'paintbrush'], ['more', 'Menu', 'layout-grid']];
 const tabList = () => (isDesktop()
   ? DESK_NAV.map(([id, label, ic]) => ({ id, label, icon: ic }))
   : [...A.userTabs().map((id) => ({ id, ...A.TAB_DEFS[id] })), { id: 'more', label: 'Menu', icon: 'layout-grid' }]);
 const TITLES = {
   grades: 'Grades', recorder: window.Capacitor?.isDesktop ? 'Summaries' : 'Lesson recorder', calendar: 'Calendar', links: 'Linked apps', 'ai-settings': 'AI helpers', pc: window.Capacitor?.isDesktop ? 'Phone' : 'PC', iserv: 'IServ', attendance: 'Attendance', ai: 'AI helper', 'ai-chat': 'AI helper',
   'is-chat': 'Messenger', 'is-room': 'Chat', 'is-mail': 'E-Mail', 'is-files': 'Files', 'is-cal': 'Calendar', 'is-notes': 'Notifications', 'is-tasks': 'Tasks',
-  today: 'Home', week: 'Timetable', tasks: 'Homework', exams: 'Exams',
+  today: 'Home', week: 'Timetable', tasks: 'Homework', exams: 'Exams', customize: 'Customize', msgs: 'Messenger', 'msg-room': 'Chat',
 };
-const PARENT = { 'is-chat': 'iserv', 'is-mail': 'iserv', 'is-files': 'iserv', 'is-cal': 'iserv', 'is-notes': 'iserv', 'is-tasks': 'iserv', 'is-room': 'is-chat', 'ai-chat': 'ai' };
+const PARENT = { 'msg-room': 'msgs', 'is-chat': 'iserv', 'is-mail': 'iserv', 'is-files': 'iserv', 'is-cal': 'iserv', 'is-notes': 'iserv', 'is-tasks': 'iserv', 'is-room': 'is-chat', 'ai-chat': 'ai' };
 const isRoot = (v) => v === 'more' || (isDesktop() ? DESK_NAV.some(([id]) => id === v) : A.userTabs().includes(v));
 const parentOf = (v) => PARENT[v] || 'more';
 const rootOf = (v) => { let x = v; for (let i = 0; i < 4 && !isRoot(x); i++) x = parentOf(x); return x; };
 const SUBVIEWS = new Proxy({}, { get: (_, v) => (typeof v === 'string' && !isRoot(v) ? TITLES[v] || v : undefined) });
-const ORDER = ['today', 'week', 'calendar', 'tasks', 'exams', 'ai', 'ai-chat', 'more', 'grades', 'iserv', 'attendance', 'recorder', 'is-chat', 'is-mail', 'is-files', 'is-cal', 'is-notes', 'is-tasks', 'is-room', 'ai-settings', 'pc', 'links'];
+const ORDER = ['today', 'week', 'calendar', 'tasks', 'exams', 'ai', 'ai-chat', 'more', 'grades', 'iserv', 'attendance', 'recorder', 'is-chat', 'is-mail', 'is-files', 'is-cal', 'is-notes', 'is-tasks', 'is-room', 'ai-settings', 'pc', 'links', 'msgs', 'msg-room', 'customize'];
 
 // ---------------------------------------------------------------- shell
 const navHtml = () => `<nav class="tabs">${isDesktop() ? `<div class="side-brand"><img src="icon.png" alt=""><b>Lessn</b></div>` : ''}<span class="tab-ind" id="tab-ind"></span>${tabList().map((x) => `<button data-act="tab" data-view="${x.id}" id="tab-${x.id}">${icon(x.icon)}<span>${esc(t(x.label))}</span></button>`).join('')}</nav>`;
@@ -127,8 +130,9 @@ export function render() {
     today: viewToday, week: viewWeek, tasks: viewTasks, exams: viewExams, more: viewMore, grades: viewGrades, attendance: viewAttendance,
     recorder: viewRecorder, iserv: IS.viewIServHub, 'is-chat': IS.viewChats, 'is-room': IS.viewRoom, 'is-mail': IS.viewMail,
     'is-files': IS.viewFiles, 'is-cal': IS.viewCalendar, 'is-notes': IS.viewNotes, 'is-tasks': IS.viewTasksIServ, ai: A.viewAI, 'ai-chat': A.viewAIChat, 'ai-settings': viewAISettings, pc: viewPC, calendar: P.viewCalendar, links: LK.viewLinks,
+    customize: CZ.viewCustomize, msgs: MSG.viewMsgs, 'msg-room': MSG.viewRoom,
   };
-  if ((S.view === 'is-room' || S.view === 'ai-chat') && lastView === S.view && !S.anim) { updateHeader(); return; }
+  if ((S.view === 'is-room' || S.view === 'ai-chat' || S.view === 'msg-room') && lastView === S.view && !S.anim) { if (S.view === 'msg-room') MSG.refreshRoom(); updateHeader(); return; }
   content.innerHTML = views[S.view]();
   const anim = S.anim && S.settings.animations ? `anim anim-${S.anim}` : '';
   content.className = '';
@@ -265,6 +269,10 @@ function onClick(e) {
   const d = el.dataset;
   if (d.act.startsWith('pc-') || d.act.startsWith('ph-')) { if (linkAction(d.act, d, el)) return; }
   if (d.act === 'focus') { closeSheet(true); FX.openFocus(); return; }
+  if (d.act === 'feat-off') { toast(d.why || t('Not available right now'), 'err'); return; }
+  if ((d.act.startsWith('srv-') || d.act.startsWith('acc-') || d.act === 'account') && SRV.srvAction(d.act, d, el)) return;
+  if ((d.act.startsWith('cz-') || d.act === 'gallery') && CZ.customizeAction(d.act, d, el)) return;
+  if (d.act.startsWith('lm-') && MSG.msgAction(d.act, d, el)) return;
   if ((d.act.startsWith('cls-') || ['hw-share', 'hw-unshare', 'ev-share'].includes(d.act)) && CH.classAction(d.act, d)) return;
   if (d.act === 'fx-goal-edit') { FX.editFocusGoal(); return; }
   if (d.act.startsWith('fx-') && FX.focusAction(d.act, d)) return;
@@ -526,6 +534,7 @@ function onInput(e) {
   if (el.id === 'user-q') { IS.openNewChat.search(el.value.trim()); return; }
   if (el.id === 'ai-file') { A.attachFiles(el.files); el.value = ''; return; }
   if (el.id === 'ai-input') { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 140)}px`; return; }
+  if (MSG.msgInput(el)) return;
   if (el.id === 'msg-input') { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 140)}px`; return; }
   if (el.dataset.subjName !== undefined) {
     const n = { ...S.settings.subjectNames };
@@ -668,6 +677,7 @@ async function startupExtras() {
   setTimeout(() => P.nameHolidaysWithAI(), 8000);
   P.handleLaunch();
   LK.refreshFeeds();
+  SRV.startServer();
   if (CH.inClass()) CH.startClassSync();
   if (!native || isDesktop()) return;
   const s = S.settings;

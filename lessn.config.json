@@ -1,0 +1,4 @@
+{
+  "serverUrl": "",
+  "_help": "Address of your Lessn server (https://…), built into the Android app, the Windows app and the web app. Leave empty to build without a server (online features are hidden; users can still enter one under Menu → Settings → Server). Applied automatically by every build: npm run apk (lessn-app), npm run dist (lessn-desktop), node build.mjs (lessn-web). You can also set it for one build with the environment variable LESSN_SERVER."
+}

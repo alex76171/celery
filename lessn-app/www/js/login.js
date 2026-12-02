@@ -5,6 +5,7 @@ import { Untis, searchSchools, parseServerInput } from './api.js';
 import { startApp } from './app.js';
 import { cityFromLocation } from './onboarding.js';
 import { native, hasNative } from './native.js';
+import { serverUrl, restoreFromAccount } from './srv.js';
 
 const L = { step: 0, near: null, nearCity: '', nearState: 'idle', dir: 'fwd', school: null, manual: false, results: [], query: '', searching: false, searchMsg: '', error: '', busy: false };
 
@@ -17,7 +18,7 @@ function langPicker() {
 const HELLOS = [['en', 'Hello'], ['de', 'Hallo'], ['tr', 'Merhaba'], ['fr', 'Bonjour'], ['es', 'Hola'], ['pl', 'Cześć'], ['uk', 'Привіт'], ['ru', 'Привет'], ['ar', 'مرحبا']];
 function step0() {
   return `<div class="hello">
-    <div class="hello-words">${HELLOS.map(([k, w], i) => `<span class="hello-w" style="--n:${i}" lang="${k}">${w}</span>`).join('')}</div>
+    <div class="hello-words">${HELLOS.map(([k, w], i) => `<svg class="hello-w" style="--n:${i}" lang="${k}" viewBox="0 0 700 220" aria-label="${w}" role="img"><defs><linearGradient id="hg${i}" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset=".55" stop-color="#ec4899"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><text x="50%" y="66%" text-anchor="middle" stroke="url(#hg${i})" fill="url(#hg${i})">${w}</text></svg>`).join('')}</div>
     <div class="hello-bottom">
       <button type="button" class="hello-lang-dd" data-login="lang-menu">${icon('globe')}<span>${esc(LANGS[S.settings.lang] || 'English')}</span>${icon('chevron-down')}</button>
       <button class="hello-go" data-login="start" aria-label="${esc(t('Continue'))}">${icon('chevron-right')}</button>
@@ -69,6 +70,23 @@ function step1() {
       <div id="school-results">${schoolResults()}</div>
       <div id="near">${nearby()}</div>
       <button type="button" class="link center" data-login="manual">${esc(t("Can't find it? Enter the server manually"))}</button>`}
+    <button type="button" class="acc-restore" data-login="acct">${icon('user')}<span><b>${esc(t('Have a Lessn account?'))}</b><small>${esc(t('Sign in and get everything back: no setup needed'))}</small></span>${icon('chevron-right', 'row-chev')}</button>
+  </div>`;
+}
+
+/** Sign in with a Lessn account: restores the WebUntis login, settings, homework, designs… and skips the setup. */
+function stepAccount() {
+  return `<div class="login-step step-${L.dir}">
+    <div class="login-top"><button class="icon-btn" data-login="acct-back" aria-label="${esc(t('Back'))}">${icon('chevron-left')}</button>${langPicker()}</div>
+    <div class="login-hero"><div class="logo">${icon('user')}</div><h1>${esc(t('Lessn account'))}</h1><p>${esc(t('Sign in to restore everything from your account.'))}</p></div>
+    <form class="login-card" id="acct-form">
+      <label class="lbl">${esc(t('Username'))}</label><label class="input">${icon('user')}<input name="u" autocomplete="username" autocapitalize="none" required></label>
+      <label class="lbl">${esc(t('Password'))}</label><label class="input">${icon('lock')}<input name="p" type="password" autocomplete="current-password" required><button type="button" class="eye" data-login="eye" aria-label="${esc(t('Show password'))}">${icon('eye')}</button></label>
+      <details class="srv-field" ${serverUrl() ? '' : 'open'}><summary>${esc(t('Server'))}: ${esc(serverUrl().replace(/^https?:\/\//, '') || t('Not set up'))}</summary>
+        <label class="input">${icon('server')}<input name="s" value="${esc(serverUrl())}" placeholder="https://lessn.example.org" autocapitalize="none"></label></details>
+      ${L.error ? `<div class="err">${icon('circle-alert')}<span>${esc(t(L.error))}</span></div>` : ''}
+      <button class="btn" ${L.busy ? 'disabled' : ''}>${L.busy ? `${icon('refresh-cw', 'spin-ic')}${esc(t('Signing in…'))}` : `${esc(t('Sign in'))}${icon('chevron-right')}`}</button>
+    </form>
   </div>`;
 }
 
@@ -99,7 +117,7 @@ function schoolResults() {
 }
 
 export function renderLogin() {
-  document.body.innerHTML = `<div class="login ${L.step === 0 ? 'is-hello' : ''}">${blobs}${L.step === 0 ? step0() : L.step === 1 ? step1() : step2()}</div><div id="toast" class="toast"></div>`;
+  document.body.innerHTML = `<div class="login ${L.step === 0 ? 'is-hello' : ''}">${blobs}${L.step === 0 ? step0() : L.step === 1 ? step1() : L.step === 'acct' ? stepAccount() : step2()}</div><div id="toast" class="toast"></div>`;
   syncBars();
 }
 
@@ -149,6 +167,8 @@ export function bindLogin() {
     if (a === 'lang') { S.settings.lang = b.dataset.l; store.saveSettings(S.settings); applyTheme(); go(0, 'none'); return; }
     if (a === 'start') { go(1, 'fwd'); if (hasNative() && L.nearState === 'idle') findNearby(); return; }
     if (a === 'near') { findNearby(); return; }
+    if (a === 'acct') { L.error = ''; go('acct', 'fwd'); return; }
+    if (a === 'acct-back') { L.error = ''; go(1, 'back'); return; }
     if (a === 'pick-near') { L.school = L.near[Number(b.dataset.i)]; L.error = ''; go(2, 'fwd'); return; }
     if (a === 'pick') { L.school = L.results[Number(b.dataset.i)]; L.error = ''; go(2, 'fwd'); }
     else if (a === 'back') { L.error = ''; go(L.step - 1, 'back'); }
@@ -167,6 +187,16 @@ export function bindLogin() {
     }
   });
   document.addEventListener('submit', async (e) => {
+    if (e.target.id === 'acct-form') {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      L.busy = true; L.error = ''; L.dir = 'none'; renderLogin();
+      try {
+        await restoreFromAccount(String(f.get('u')).trim(), String(f.get('p')), String(f.get('s') || '').trim());
+        location.reload();
+      } catch (err) { L.busy = false; L.error = err.message; L.dir = 'none'; renderLogin(); }
+      return;
+    }
     if (e.target.id !== 'login-form') return;
     e.preventDefault();
     const f = new FormData(e.target);

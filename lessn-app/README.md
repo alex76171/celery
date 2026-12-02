@@ -4,12 +4,22 @@ Lessn is an unofficial Android and Windows app for WebUntis. It shows your timet
 
 ## Install the APK (easy way)
 
-1. Copy `Lessn-4.2.1.apk` to your phone, or download it from GitHub on the phone.
+1. Copy `Lessn-5.0.0.apk` to your phone, or download it from GitHub on the phone.
 2. Tap it and allow installs from this source. If Play Protect warns, tap **More details → Install anyway**.
 3. If 1.0 is already installed, this installs over it and keeps your data.
 4. Open **Lessn**. Search for your school on the first screen, then sign in on the second.
 
 If the search can't find your school, tap **Enter the server manually** and type the server (e.g. `nessa.webuntis.com`, or paste the full URL) and the school login name (the `school=` value in that URL).
+
+## What's new in 5.0
+
+- **Lessn Server**: one server for everyone (see [`lessn-server/`](../lessn-server/README.md)). It stores each student's data in `data/<school number>/<class>/<student>/`, keeps the app builds in `builds/android` and `builds/windows`, hosts the website with downloads and the web app, and comes with a secure **admin panel**. Set its address once in **`lessn.config.json`** (build option) or in the app under **Menu → Settings → Server**. Features that need it are hidden without a server and greyed out while it is offline.
+- **Lessn accounts**: sign up with your WebUntis class (confirmed by WebUntis, no password sent). Settings, homework, notes, AI chats, summaries and your designs sync; logins and AI keys are backed up encrypted with your password. **On a new phone or after a reinstall: "Have a Lessn account?" → sign in → everything is back and the setup is skipped.** Account settings: name, username, status, about me, profile color, devices (sign out others), password, delete account.
+- **Lessn Messenger**: chats, groups and an automatic class group; photos, videos, files, voice messages, polls, replies, reactions, edit, delete for everyone, pin, forward, search, read receipts (✓✓), typing, online status, mute/pin chats, group admins, reporting, and **calls, video calls and group meetings** (mute, camera, screen sharing on PC, raise hand).
+- **Customize** (Menu → Customize, can also be a tab): **Look** (themes, colors, fonts, background style, card style, title size, tab bar style and labels, dropdown style, animated icons…), **Layout** (turn every Home block on/off and change the order, Homework/Exams/Menu options, tabs up to 5), **Gallery** (download and publish themes, layouts and complete GUIs on the server), **Files** (save your whole design as **custom.gui**, open one from a friend).
+- **App updates**: the app checks the server; a popup offers the update and **Update** installs it (Android: download + installer, Windows: download + setup). Required updates pause the online features until installed.
+- **Redesign**: the greeting on the first screen now **writes itself** stroke by stroke; dropdowns are rebuilt with rows that slide in one after another and icons that each move in their own way.
+- Class sharing now runs through your Lessn account (no separate server address).
 
 ## What's new in 4.2
 
@@ -43,7 +53,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn in the browser
 
-`lessn-web/Lessn-Web-4.2.1.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
+`lessn-web/Lessn-Web-5.0.0.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
 - **Double-click `Lessn.html`**: runs in any browser (AI, calendar, themes…). Browsers block the WebUntis/IServ login when the file is opened directly.
 - **With the school login**: install [Node.js](https://nodejs.org), unzip, then start `start-windows.bat` (Windows) or `./start.sh` (Mac/Linux). Lessn opens at `http://localhost:8080`; phones in the same Wi-Fi can use the address shown in the window. The little server only passes requests on to your school (each browser gets its own login session) and stores nothing.
 - Not in the browser: recording, notifications while the tab is closed, Do Not Disturb, attendance check, IServ files, PC link.
@@ -51,7 +61,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn for Windows
 
-The installer is `lessn-desktop/Lessn-Setup-4.2.1.exe` (download it from GitHub on the PC).
+The installer is `lessn-desktop/Lessn-Setup-5.0.0.exe` (download it from GitHub on the PC).
 
 1. Run it. Windows SmartScreen may warn because the installer is not signed: click **More info → Run anyway**.
 2. Choose the folder and options: desktop shortcut, **Start with Windows (in the tray)** and **Allow phones in your network (firewall)** (asks for admin rights once; without it Windows asks the first time your phone connects — choose *Private networks*).

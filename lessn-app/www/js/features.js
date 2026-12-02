@@ -1,5 +1,6 @@
 // Menu hub, Grades, Attendance, IServ, Lesson recorder (beta), Settings and the hidden Customize panel.
-import { classConf, DEFAULT_CLASS_SERVER } from './classhub.js';
+import { serverUrl, srvOn, has, whyNot, platform } from './srv.js';
+import { menuLayout } from './customize.js';
 import {
   dd, formSelect, formDate, uiConfirm, S, t, esc, icon, fmt, fmtTime, relDay, inDays, sameDay, addDays, startOfDay, daysBetween, toUntisDate, fromUntisDate, pad,
   subjLabel, colorFor, PALETTE, hash, store, emptyState, skeleton, badge, stagger, row, seg, toggle, openSheet, closeSheet,
@@ -21,21 +22,28 @@ export function viewMore() {
   const s = S.settings;
   const off = offlineInfo();
   const tabs = userTabs();
-  const tiles = [
-    ...Object.entries(TAB_DEFS).filter(([k]) => !tabs.includes(k)).map(([k, d]) => [k, d.icon, t(d.label === 'Recorder' ? (window.Capacitor?.isDesktop ? 'Summaries' : 'Lesson recorder') : d.label === 'AI' ? 'AI helper' : d.label), (k === 'recorder' && !window.Capacitor?.isDesktop) || k === 'ai' ? 'Beta' : '', 'nav']),
-    ['browse', 'users', t('Other timetables'), '', 'browse'],
-    ['holidays', 'sun', t('Holidays'), '', 'holidays'],
-    ['directions', 'navigation', t('Directions to school'), '', 'directions'],
-    ['focus', 'timer', t('Focus timer'), '', 'focus'],
-    ['class', 'users', t('Class sharing'), t('New'), 'cls-open'],
-    ['notif-settings', 'bell', t('Notifications'), '', 'notif-settings'],
-    ['pc', 'monitor', window.Capacitor?.isDesktop ? t('Phone') : t('PC'), '', 'nav'],
-    ['links', 'link', t('Linked apps'), '', 'nav'],
-  ];
+  // [view, icon, label, tag, action, server feature]
+  const DEF = {
+    ...Object.fromEntries(Object.entries(TAB_DEFS).map(([k, d]) => [k, [k, d.icon, t(d.label === 'Recorder' ? (window.Capacitor?.isDesktop ? 'Summaries' : 'Lesson recorder') : d.label === 'AI' ? 'AI helper' : d.label), (k === 'recorder' && !window.Capacitor?.isDesktop) || k === 'ai' ? 'Beta' : '', 'nav', d.feature]])),
+    account: ['account', 'user', t('Lessn account'), '', 'account', 'accounts'],
+    class: ['class', 'users', t('Class sharing'), '', 'cls-open', 'classes'],
+    gallery: ['gallery', 'sparkles', t('Design gallery'), t('New'), 'gallery', 'gallery'],
+    browse: ['browse', 'users', t('Other timetables'), '', 'browse'],
+    holidays: ['holidays', 'sun', t('Holidays'), '', 'holidays'],
+    directions: ['directions', 'navigation', t('Directions to school'), '', 'directions'],
+    focus: ['focus', 'timer', t('Focus timer'), '', 'focus'],
+    'notif-settings': ['notif-settings', 'bell', t('Notifications'), '', 'notif-settings'],
+    pc: ['pc', 'monitor', window.Capacitor?.isDesktop ? t('Phone') : t('PC'), '', 'nav'],
+    links: ['links', 'link', t('Linked apps'), '', 'nav'],
+  };
+  const ML = menuLayout();
+  const keys = [...Object.keys(TAB_DEFS).filter((k) => !ML.order.includes(k)), ...ML.order].filter((k) => DEF[k] && !tabs.includes(k) && !ML.hidden.has(k));
+  // server features: hidden without a server, greyed out while it is offline or turned off
+  const tiles = keys.map((k) => DEF[k]).filter((x) => !x[5] || serverUrl()).map((x) => (x[5] && !has(x[5]) ? [x[0], x[1], x[2], t('Offline'), 'feat-off', x[5], whyNot(x[5])] : x));
   return `<div class="pad">
     <button class="account"${stagger(0)} data-act="profiles"><div class="avatar">${icon('user')}</div><div><b>${esc(a.username)}</b><small>${esc(a.schoolName || a.school)}</small></div><span class="acc-switch">${icon('chevrons-up-down')}</span></button>
     <div class="section-title">${esc(t('More'))}</div>
-    <div class="card list-card"${stagger(1)}>${tiles.map(([view, ic, label, tag, act]) => `<button class="row" data-act="${act}" data-view="${view}">
+    <div class="card list-card"${stagger(1)}>${tiles.map(([view, ic, label, tag, act, , why]) => `<button class="row ${act === 'feat-off' ? 'feat-off' : ''}" data-act="${act}" data-view="${view}" ${why ? `data-why="${esc(why)}"` : ''}>
       <span class="row-ic tint" style="--c:${PALETTE[hash(view) % PALETTE.length]}">${icon(ic)}</span><span class="row-text"><b>${esc(label)}</b></span>${tag ? `<em class="tag">${tag}</em>` : ''}${icon('chevron-right', 'row-chev')}</button>`).join('')}</div>
     <div class="section-title">${esc(t('Settings'))}</div>
     <div class="card">
@@ -43,7 +51,8 @@ export function viewMore() {
       ${row('tabs-edit', 'layout-grid', t('Tabs'), userTabs().map((k) => t(TAB_DEFS[k].label)).join(' · '))}
       ${row('setup-ai', 'sparkles', t('AI helper'), aiReady() ? `${aiConfig().p.name} · ${aiConfig().model}` : t('Not set up'))}
       ${row('setup-iserv', 'school', 'IServ', store.iserv()?.host || t('Not set up'))}
-      ${row('cls-server', 'server', t('Class server'), (classConf()?.server || s.classServer || DEFAULT_CLASS_SERVER || t('Not set up')).replace(/^https?:\/\//, ''))}
+      ${row('srv-address', 'server', t('Server'), serverUrl() ? `${serverUrl().replace(/^https?:\/\//, '')} · ${srvOn() ? t('Connected') : t('Offline')}` : t('Not set up'))}
+      ${serverUrl() && platform() !== 'web' ? row('srv-check-update', 'download', t('Check for updates'), `Lessn ${VERSION}`) : ''}
       ${dd(t('Days per week'), 'weekDays', [['auto', t('Auto')], ['5', '5'], ['6', '6'], ['7', '7']], s.weekDays)}
       ${toggle('autoRefresh', t('Refresh on open'), t('Update when you return to the app'))}
     </div>
@@ -526,14 +535,18 @@ export function setS(key, value) {
   store.saveSettings(S.settings);
 }
 
+/** Customize is a normal screen now (Menu → Customize, or as a tab). */
 export function openCustomize() {
   if (!S.api) return;
-  openSheet(() => {
+  closeSheet(true);
+  import('./app.js').then((m) => m.setView('customize', 'left'));
+}
+/** The "Look" part of Customize: theme, colors, fonts, shapes, timetable display, subjects. */
+export function customizeLookHtml() {
     const st = S.settings;
     const subjects = knownSubjects();
     const cur = st.theme === 'system' ? 'auto' : st.theme;
-    return `<h2 class="sheet-title">${icon('paintbrush')}${esc(t('Customize'))}</h2>
-    <div class="section-title">${esc(t('Theme'))}</div>
+    return `<div class="section-title">${esc(t('Theme'))}</div>
     <div class="card">
       <div class="theme-preview"><span class="tp tp-${cur}"><i></i><i></i><i></i></span></div>
       ${dd(t('Theme'), 'theme', THEMES.map(([id, label]) => [id, t(label)]), cur, { ic: 'palette' })}
@@ -552,6 +565,16 @@ export function openCustomize() {
       ${dd(t('Density'), 'density', [['comfortable', t('Comfortable')], ['compact', t('Compact')]], st.density)}
       ${dd(t('Lesson colors'), 'colorMode', [['subject', t('Per subject')], ['accent', t('Accent')], ['mono', t('Neutral')]], st.colorMode)}
       ${toggle('animations', t('Animations'))}
+      ${toggle('iconAnim', t('Animated icons'), t('Icons move a little when you tap them and in menus'))}
+    </div>
+    <div class="section-title">${esc(t('Style'))}</div>
+    <div class="card">
+      ${dd(t('Background'), 'bgStyle', [['plain', t('Plain')], ['soft', t('Soft color blobs')], ['gradient', t('Gradient')], ['mesh', t('Mesh')], ['dots', t('Dots')], ['grid', t('Grid paper')]], st.bgStyle || 'soft', { ic: 'image' })}
+      ${dd(t('Cards'), 'cardStyle', [['filled', t('Filled')], ['outlined', t('Outlined')], ['elevated', t('Shadow')], ['glass', t('Glass')], ['flat', t('Flat')]], st.cardStyle || 'filled', { ic: 'layers' })}
+      ${dd(t('Title size'), 'headerSize', [['large', t('Large')], ['medium', t('Medium')], ['small', t('Small')]], st.headerSize || 'large', { ic: 'type' })}
+      ${dd(t('Tab bar'), 'navStyle', [['bar', t('Bar')], ['floating', t('Floating pill')], ['minimal', t('Minimal')]], st.navStyle || 'bar', { ic: 'layout-grid' })}
+      ${dd(t('Tab labels'), 'navLabels', [['always', t('Always')], ['active', t('Only the open tab')], ['never', t('Never')]], st.navLabels || 'always', { ic: 'type' })}
+      ${dd(t('Dropdown style'), 'menuStyle', [['sheet', t('Full screen (phone)')], ['pop', t('Small popup')]], st.menuStyle || 'sheet', { ic: 'chevrons-up-down' })}
     </div>
     <div class="section-title">${esc(t('Timetable'))}</div>
     <div class="card">
@@ -575,11 +598,7 @@ export function openCustomize() {
         <div class="subj-text"><small>${esc(k)}</small><input class="field" data-subj-name="${esc(k)}" placeholder="${esc(long)}" value="${esc(st.subjectNames[k] || '')}"></div>
         ${st.subjectColors[k] || st.subjectNames[k] ? `<button class="icon-btn" data-act="subj-reset" data-k="${esc(k)}" aria-label="Reset">${icon('rotate-ccw')}</button>` : ''}
       </div>`).join('')}</div>` : `<p class="hint">${esc(t('Subjects appear here once your timetable has loaded.'))}</p>`}
-    <div class="section-title">${esc(t('Backup'))}</div>
-    <div class="card">${row('export-settings', 'upload', t('Copy customization'))}${row('import-settings', 'download', t('Paste customization'))}</div>
-    <div class="card"><button class="row danger" data-act="reset-custom"><span class="row-ic">${icon('rotate-ccw')}</span><span class="row-text"><b>${esc(t('Reset customization'))}</b></span></button></div>
-    <div class="sheet-foot"></div>`;
-  }, { full: true });
+`;
 }
 
 export { currentTheme, inDays, startOfDay };

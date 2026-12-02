@@ -1,10 +1,9 @@
 {
-  "name": "lessn-class-server",
-  "version": "1.0.0",
-  "description": "Shares homework and tests between students of the same class (Lessn). SQLite database sorted by school and class.",
-  "main": "server.js",
+  "name": "lessn-server",
+  "version": "5.0.0",
+  "description": "The online part of Lessn: accounts, sync, class sharing, messenger with calls, design gallery, app updates, website, web app and admin panel.",
   "license": "MIT",
   "private": true,
   "engines": { "node": ">=22.13" },
-  "scripts": { "start": "node server.js", "test": "node test.js" }
+  "scripts": { "start": "node server/server.js", "test": "node server/test.js" }
 }

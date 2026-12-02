@@ -34,7 +34,8 @@ export const DEFAULTS = {
   pcSync: true,
   studyCheckins: true,
   classAutoShare: true,
-  classServer: "",
+  serverUrl: '', // empty: the address built into the app (lessn.config.json)
+  backupSecrets: true,
   checkinDays: '7,3,1',
   checkinHour: 17,
   recAsk: true,
@@ -52,7 +53,15 @@ export const DEFAULTS = {
   weekDays: 'auto', // auto | 5 | 6 | 7
   weekLayout: 'list', // list | grid
   autoRefresh: true,
-  // Customization (only reachable through the hidden panel)
+  // Customization (Menu → Customize)
+  iconAnim: true,
+  bgStyle: 'soft', // plain | soft | gradient | mesh | dots | grid
+  cardStyle: 'filled', // filled | outlined | elevated | glass | flat
+  headerSize: 'large', // large | medium | small
+  navStyle: 'bar', // bar | floating | minimal
+  navLabels: 'always', // always | active | never
+  menuStyle: 'sheet', // sheet | pop
+  layout: {}, // per tab: { home: [{id,on}], tasks: {...}, exams: {...}, menu: {...} }
   theme: 'auto', // auto | material-light | material-dark | glass-light | glass-dark | amoled
   animations: true,
   accent: '#4f6bff',

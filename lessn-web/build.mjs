@@ -2,11 +2,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as esbuild from 'esbuild';
+import { execFileSync } from 'node:child_process';
 
 const root = path.dirname(new URL(import.meta.url).pathname);
 const www = path.resolve(root, '..', 'lessn-app', 'www');
 const out = path.join(root, 'dist');
 fs.mkdirSync(out, { recursive: true });
+// build option: the server address from lessn.config.json
+execFileSync(process.execPath, [path.resolve(root, '..', 'lessn-app', 'tools', 'apply-config.mjs')], { stdio: 'inherit' });
 
 const js = await esbuild.build({ entryPoints: [path.join(www, 'js', 'app.js')], bundle: true, format: 'iife', minify: true, write: false, target: 'es2020', legalComments: 'none' });
 const shim = fs.readFileSync(path.join(www, 'js', 'web-shim.js'), 'utf8');
@@ -41,3 +44,10 @@ fs.writeFileSync(path.join(out, 'start-windows.bat'), '@echo off\r\ntitle Lessn\
 fs.writeFileSync(path.join(out, 'start.sh'), '#!/bin/sh\ncd "$(dirname "$0")"\ncommand -v node >/dev/null || { echo "Node.js is needed: https://nodejs.org"; exit 1; }\n(sleep 1; (xdg-open http://localhost:8080 || open http://localhost:8080) >/dev/null 2>&1) &\nnode server.js --lan\n');
 fs.chmodSync(path.join(out, 'start.sh'), 0o755);
 console.log(`dist/Lessn.html ${(html.length / 1e6).toFixed(1)} MB`);
+// --server: also put the web app into the Lessn server (lessn-server/server/web/app/index.html)
+if (process.argv.includes('--server')) {
+  const dest = path.resolve(root, '..', 'lessn-server', 'server', 'web', 'app');
+  fs.mkdirSync(dest, { recursive: true });
+  fs.writeFileSync(path.join(dest, 'index.html'), html);
+  console.log(`copied to ${path.relative(path.resolve(root, '..'), dest)}/index.html`);
+}

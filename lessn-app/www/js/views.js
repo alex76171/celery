@@ -5,7 +5,10 @@ import {
   stagger, openSheet, seg,
 } from './core.js';
 import { classExams, byLabel } from './classhub.js';
-import { allHomework, hwDoneAny, homeExtras, examId } from './assist.js';
+import { allHomework, hwDoneAny, homeBlocks, examId } from './assist.js';
+import { homeLayout, tasksOpts, examsOpts } from './customize.js';
+import { msgHomeBlock } from './messenger.js';
+import { classHomeBlock } from './classhub.js';
 import { calendarExams } from './planner.js';
 import {
   weekData, prepareDay, changes, isChanged, periodLabel, holidayFor, nextHoliday, visibleDays, timegridFor,
@@ -234,21 +237,25 @@ export function viewToday() {
     const list = prepareDay(data, S.day);
     const cancelled = list.filter((l) => l.code === 'cancelled');
     const real = list.filter((l) => l.code !== 'cancelled');
-    const top = `${holidayHero(S.day)}
-      ${cancelled.length ? `<div class="cancel-alert pop">${icon('ban')}<span><b>${esc(cancelled.length === 1 ? t('1 lesson cancelled') : t('{n} lessons cancelled', { n: cancelled.length }))}</b>${esc(cancelled.map((l) => subjName(l, true)).join(', '))}</span></div>` : ''}
-      ${isToday ? nowCard(list) : ''}
-      ${isToday ? homeExtras() + newsCards() : ''}`;
+    // every part of Home is a block; Customize → Layout sets their order and which are shown
+    const B = {
+      holiday: holidayHero(S.day),
+      cancelled: cancelled.length ? `<div class="cancel-alert pop">${icon('ban')}<span><b>${esc(cancelled.length === 1 ? t('1 lesson cancelled') : t('{n} lessons cancelled', { n: cancelled.length }))}</b>${esc(cancelled.map((l) => subjName(l, true)).join(', '))}</span></div>` : '',
+    };
+    if (isToday) Object.assign(B, { now: nowCard(list), ...homeBlocks(), news: newsCards(), messages: msgHomeBlock(), class: classHomeBlock(), exams: upcomingExams() });
     if (!list.length) {
-      body = top + (hol ? '' : emptyState('coffee', t('No lessons'), t('Nothing scheduled for this day.')));
+      B.lessons = hol ? '' : emptyState('coffee', t('No lessons'), t('Nothing scheduled for this day.'));
     } else {
       const summary = real.length
         ? `${real.length === 1 ? t('1 lesson') : t('{n} lessons', { n: real.length })} · ${fmtTime(real[0].start)} – ${fmtTime(Math.max(...real.map((l) => l.end)))}`
         : t('All lessons cancelled');
-      body = `${top}
-        <div class="day-head"><h2>${esc(fmt(S.day, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2><span>${esc(summary)}</span></div>
+      B.lessons = `<div class="day-head"><h2>${esc(fmt(S.day, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2><span>${esc(summary)}</span></div>
         <div class="lessons">${lessonList(list)}</div>`;
     }
-    if (isToday) body += upcomingExams();
+    const order = homeLayout();
+    // other days only show holiday, cancellations and lessons; "lessons" can't be switched off there
+    body = order.filter((b) => (isToday ? b.on : ['holiday', 'cancelled', 'lessons'].includes(b.id) && (b.on || b.id === 'lessons'))).map((b) => B[b.id] || '').join('');
+    if (isToday && !order.find((b) => b.id === 'lessons')?.on) body += '';
   }
   return `${dayStrip()}<div class="pad swipe-area">${body}</div>`;
 }
@@ -382,6 +389,7 @@ export function hwDone(h) { return hwDoneAny(h.key ? h : { ...h, key: `u${h.id}`
 
 const SRC_ICON = { untis: '', mine: 'user', iserv: 'school', class: 'users' };
 export function viewTasks() {
+  const O = tasksOpts();
   const chips = seg('hwFilter', [['open', t('To do')], ['done', t('Done')], ['all', t('All')]], S.hwFilter, 'hw-filter');
   const fab = `<button class="fab" data-act="hw-add" aria-label="${esc(t('Add homework'))}">${icon('plus')}</button>`;
   const all = allHomework();
@@ -404,14 +412,14 @@ export function viewTasks() {
     return `<div class="group"><div class="group-head ${overdue ? 'bad' : ''}"${stagger(i++)}><b>${esc(relDay(d))}</b><span>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</span></div>
       ${items.map((h) => {
         const done = hwDoneAny(h);
-        return `<div class="hw ${done ? 'done' : ''} ${overdue && !done ? 'overdue' : ''}" style="--c:${colorFor(h.subject)};--i:${Math.min(i++, 14)}">
+        return `<div class="hw ${done ? 'done' : ''} ${overdue && !done ? 'overdue' : ''} ${O.compact ? 'compact' : ''}" style="--c:${colorFor(h.subject)};--i:${Math.min(i++, 14)}">
           <button class="check" data-act="hw-check" data-key="${esc(h.key)}" aria-label="${esc(t('Mark as done'))}">${icon('check')}</button>
-          <button class="hw-body" data-act="hw-open" data-key="${esc(h.key)}"><div class="hw-subj">${SRC_ICON[h.source] ? icon(SRC_ICON[h.source], 'mini') : ''}${esc(subjLabel(h.subject) || (h.source === 'iserv' ? t('IServ task') : t('Homework')))}</div>
+          <button class="hw-body" data-act="hw-open" data-key="${esc(h.key)}"><div class="hw-subj">${O.icons && SRC_ICON[h.source] ? icon(SRC_ICON[h.source], 'mini') : ''}${esc(subjLabel(h.subject) || (h.source === 'iserv' ? t('IServ task') : t('Homework')))}</div>
             <div class="hw-text">${esc(h.text)}</div>
             ${h.remark ? `<div class="hw-remark">${esc(h.remark)}</div>` : ''}
-            <div class="hw-meta">${h.by ? `${byLabel(h.by)} · ` : ''}${h.date ? esc(t('Given {d}', { d: fmt(fromUntisDate(h.date), { day: 'numeric', month: 'short' }) })) : ''}${h.teacher ? ` · ${esc(h.teacher)}` : ''}${h.attachments.length ? ` · ${h.attachments.length} ${esc(t('attachments'))}` : ''}</div>
+            ${O.meta || h.by ? `<div class="hw-meta">` : '<div hidden>'}${h.by ? `${byLabel(h.by)} · ` : ''}${h.date ? esc(t('Given {d}', { d: fmt(fromUntisDate(h.date), { day: 'numeric', month: 'short' }) })) : ''}${h.teacher ? ` · ${esc(h.teacher)}` : ''}${h.attachments.length ? ` · ${h.attachments.length} ${esc(t('attachments'))}` : ''}</div>
           </button>
-          <button class="hw-ai" data-act="ai-homework" data-key="${esc(h.key)}" aria-label="${esc(t('Get help from AI'))}">${icon('sparkles')}</button></div>`;
+          ${O.ai ? `<button class="hw-ai" data-act="ai-homework" data-key="${esc(h.key)}" aria-label="${esc(t('Get help from AI'))}">${icon('sparkles')}</button>` : ''}</div>`;
       }).join('')}</div>`;
   }).join('');
   return `<div class="chips">${chips}<span class="chip-note">${esc(t('{n} open', { n: open }))}</span></div><div class="pad">${html}${fab}</div>`;
@@ -451,9 +459,10 @@ export function viewExams() {
   const up = all.filter((e) => e.date >= today).sort((a, b) => a.date - b.date || (a.start || 0) - (b.start || 0));
   const past = all.filter((e) => e.date < today).sort((a, b) => b.date - a.date);
   if (!all.length) return `<div class="pad">${emptyState('graduation-cap', t('No exams'), t('Nothing announced yet.'))}</div>`;
-  return `<div class="pad">
+  const O = examsOpts();
+  return `<div class="pad ${O.compact ? 'exams-compact' : ''} ${O.countdown ? '' : 'no-countdown'}">
     ${up.length ? `<div class="section-title">${esc(t('Upcoming'))} · ${up.length}</div>${up.map((e, i) => examCard(e, false, i)).join('')}` : emptyState('shield-check', t('No upcoming exams'))}
-    ${past.length ? `<details class="past"><summary>${icon('chevron-down')}${esc(t('Past exams'))} · ${past.length}</summary>${past.map((e, i) => examCard(e, true, i)).join('')}</details>` : ''}
+    ${past.length && O.past ? `<details class="past"><summary>${icon('chevron-down')}${esc(t('Past exams'))} · ${past.length}</summary>${past.map((e, i) => examCard(e, true, i)).join('')}</details>` : ''}
   </div>`;
 }
 
