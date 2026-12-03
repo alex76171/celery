@@ -14,7 +14,8 @@ const ACC = 'lessn:srv';                     // device-only: { session, me, key,
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
 
-export const serverUrl = () => String(S.settings?.serverUrl || window.__LESSN_SERVER || SERVER_URL || '').trim().replace(/\/+$/, '');
+// There is one Lessn server for everyone; its address is built into the app (lessn.config.json), not set by users.
+export const serverUrl = () => String(window.__LESSN_SERVER || SERVER_URL || '').trim().replace(/\/+$/, '');
 const ST = { checked: false, online: false, info: null, outdated: false, update: null, checking: null, lastCheck: 0 };
 export const srvState = () => ST;
 /** Server set, reachable and not blocked by an old app version. */
@@ -23,7 +24,7 @@ export const srvOn = () => !!serverUrl() && ST.online && !ST.outdated;
 export const has = (f) => srvOn() && ST.info?.features?.[f] !== false;
 /** Why a feature can't be used right now (for greyed-out buttons). */
 export function whyNot(f) {
-  if (!serverUrl()) return t('Needs a Lessn server. Set one under Menu → Settings → Server.');
+  if (!serverUrl()) return t('Not available in this version of Lessn.');
   if (!ST.checked || ST.checking) return t('Connecting to the server…');
   if (ST.outdated) return t('Update Lessn to use this.');
   if (!ST.online) return t('The Lessn server is not reachable right now.');
@@ -36,7 +37,7 @@ export const signedIn = () => !!account()?.session && account()?.server === serv
 // ------------------------------------------------------------ requests
 export async function api(path, { method = 'GET', body, raw, headers = {}, auth = true, timeout = 30000 } = {}) {
   const base = serverUrl();
-  if (!base) throw new Error(t('Needs a Lessn server. Set one under Menu → Settings → Server.'));
+  if (!base) throw new Error(t('Not available in this version of Lessn.'));
   const a = account();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);
@@ -157,6 +158,8 @@ const SECRET_KEYS = ['account', 'iserv', 'aikeys'];
 const b64 = (u8) => btoa(String.fromCharCode(...new Uint8Array(u8)));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 async function deriveKey(password, accountId) {
+  // pages served over plain http (the web app on the server) have no WebCrypto: then logins/AI keys are not backed up
+  if (!globalThis.crypto?.subtle) return null;
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(`lessn-backup:${accountId}`), iterations: 210000 }, base, 256);
   return b64(bits);
@@ -285,29 +288,6 @@ export async function startServer() {
   import('./sync.js').then((m) => m.onLocalChange(() => syncAccount(true)));
 }
 
-// ------------------------------------------------------------ settings: the server address
-export async function setServerAddress() {
-  const cur = serverUrl();
-  const v = await uiPrompt(t('Address of your Lessn server'), cur, { placeholder: 'https://lessn.example.org' });
-  if (v == null) return;
-  let x = v.trim().replace(/\/+$/, '');
-  if (x && !/^https?:\/\//i.test(x)) x = `https://${x}`;
-  if (x) {
-    try {
-      const r = await fetch(`${x}/api/info`);
-      const j = await r.json();
-      if (j.app !== 'lessn-server') throw new Error();
-    } catch { toast(t('This is not a Lessn server (or it is offline).'), 'err'); return; }
-  }
-  S.settings.serverUrl = x === (window.__LESSN_SERVER || SERVER_URL || '') ? '' : x;
-  store.saveSettings(S.settings);
-  stopLive();
-  started = false;
-  await startServer();
-  toast(x ? t('Connected to {s}', { s: x.replace(/^https?:\/\//, '') }) : t('Server removed'));
-  render(); rerenderSheet();
-}
-
 // ------------------------------------------------------------ the account screen
 const A = { busy: false, mode: 'signin', me: null, sessions: null, error: '' };
 export function openAccount() {
@@ -318,8 +298,7 @@ export function openAccount() {
 async function loadMe() { try { const j = await api('/api/account/me'); A.me = j.me; A.sessions = j.sessions; write(ACC, { ...account(), me: j.me }); } catch (e) { A.error = e.message; } rerenderSheet(); }
 function accountSheet() {
   if (!serverUrl() || !srvOn() || !has('accounts')) {
-    return `<h2 class="sheet-title">${icon('user')}${esc(t('Lessn account'))}</h2>${emptyState('server', t('Not available'), whyNot('accounts'))}
-      <button class="btn" data-act="srv-address">${icon('server')}${esc(t('Set the server address'))}</button>`;
+    return `<h2 class="sheet-title">${icon('user')}${esc(t('Lessn account'))}</h2>${emptyState('server', t('Not available'), whyNot('accounts'))}`;
   }
   if (!signedIn()) {
     const up = A.mode === 'signup';
@@ -334,7 +313,7 @@ function accountSheet() {
         ${A.error ? `<div class="notice warn">${icon('circle-alert')}<span>${esc(t(A.error))}</span></div>` : ''}
         <button class="btn" data-act="acc-submit" ${A.busy ? 'disabled' : ''}>${icon(A.busy ? 'refresh-cw' : up ? 'user-plus' : 'log-in', A.busy ? 'spin-ic' : '')}${esc(up ? t('Create account') : t('Sign in'))}</button>
       </div>
-      <p class="hint center">${esc(serverUrl().replace(/^https?:\/\//, ''))} · <button class="link" data-act="srv-address">${esc(t('Change'))}</button></p>`;
+`;
   }
   const me = A.me || account().me;
   return `<h2 class="sheet-title">${icon('user')}${esc(t('Lessn account'))}</h2>
@@ -359,7 +338,7 @@ function accountSheet() {
       <button class="row" data-act="acc-logout"><span class="row-ic">${icon('log-out')}</span><span class="row-text"><b>${esc(t('Sign out'))}</b></span></button>
       <button class="row danger" data-act="acc-delete"><span class="row-ic">${icon('trash-2')}</span><span class="row-text"><b>${esc(t('Delete account'))}</b><small>${esc(t('Deletes everything on the server'))}</small></span></button>
     </div>
-    <p class="hint center">${esc(serverUrl().replace(/^https?:\/\//, ''))}</p>`;
+`;
 }
 async function submitAccount() {
   const user = document.getElementById('acc-user')?.value.trim();
@@ -377,7 +356,7 @@ async function submitAccount() {
 /** Clicks on the account and server screens. */
 export function srvAction(act, d, el) {
   const X = {
-    'srv-address': setServerAddress, 'srv-update': installUpdate, 'srv-check-update': () => checkUpdates({ quiet: false }),
+    'srv-update': installUpdate, 'srv-check-update': () => checkUpdates({ quiet: false }),
     'account': () => { closeSheet(true); openAccount(); },
     'acc-mode': () => { A.mode = d.m; A.error = ''; rerenderSheet(); },
     'acc-submit': submitAccount,
@@ -417,8 +396,7 @@ document.addEventListener('change', async (e) => {
 });
 
 /** Login screen: restore everything from a Lessn account (skips the setup). */
-export async function restoreFromAccount(username, password, server) {
-  if (server) { let x = server.trim().replace(/\/+$/, ''); if (!/^https?:\/\//i.test(x)) x = `https://${x}`; S.settings.serverUrl = x === (window.__LESSN_SERVER || SERVER_URL || '') ? '' : x; store.saveSettings(S.settings); }
+export async function restoreFromAccount(username, password) {
   await checkServer(true);
   if (!srvOn()) throw new Error(whyNot('accounts'));
   const r = await login(username, password);

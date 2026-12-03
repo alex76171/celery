@@ -82,8 +82,6 @@ function stepAccount() {
     <form class="login-card" id="acct-form">
       <label class="lbl">${esc(t('Username'))}</label><label class="input">${icon('user')}<input name="u" autocomplete="username" autocapitalize="none" required></label>
       <label class="lbl">${esc(t('Password'))}</label><label class="input">${icon('lock')}<input name="p" type="password" autocomplete="current-password" required><button type="button" class="eye" data-login="eye" aria-label="${esc(t('Show password'))}">${icon('eye')}</button></label>
-      <details class="srv-field" ${serverUrl() ? '' : 'open'}><summary>${esc(t('Server'))}: ${esc(serverUrl().replace(/^https?:\/\//, '') || t('Not set up'))}</summary>
-        <label class="input">${icon('server')}<input name="s" value="${esc(serverUrl())}" placeholder="https://lessn.example.org" autocapitalize="none"></label></details>
       ${L.error ? `<div class="err">${icon('circle-alert')}<span>${esc(t(L.error))}</span></div>` : ''}
       <button class="btn" ${L.busy ? 'disabled' : ''}>${L.busy ? `${icon('refresh-cw', 'spin-ic')}${esc(t('Signing in…'))}` : `${esc(t('Sign in'))}${icon('chevron-right')}`}</button>
     </form>
@@ -192,7 +190,7 @@ export function bindLogin() {
       const f = new FormData(e.target);
       L.busy = true; L.error = ''; L.dir = 'none'; renderLogin();
       try {
-        await restoreFromAccount(String(f.get('u')).trim(), String(f.get('p')), String(f.get('s') || '').trim());
+        await restoreFromAccount(String(f.get('u')).trim(), String(f.get('p')));
         location.reload();
       } catch (err) { L.busy = false; L.error = err.message; L.dir = 'none'; renderLogin(); }
       return;

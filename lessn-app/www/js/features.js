@@ -51,7 +51,7 @@ export function viewMore() {
       ${row('tabs-edit', 'layout-grid', t('Tabs'), userTabs().map((k) => t(TAB_DEFS[k].label)).join(' · '))}
       ${row('setup-ai', 'sparkles', t('AI helper'), aiReady() ? `${aiConfig().p.name} · ${aiConfig().model}` : t('Not set up'))}
       ${row('setup-iserv', 'school', 'IServ', store.iserv()?.host || t('Not set up'))}
-      ${row('srv-address', 'server', t('Server'), serverUrl() ? `${serverUrl().replace(/^https?:\/\//, '')} · ${srvOn() ? t('Connected') : t('Offline')}` : t('Not set up'))}
+      ${serverUrl() ? `<div class="row"><span class="row-ic">${icon('server')}</span><span class="row-text"><b>${esc(t('Lessn server'))}</b><small>${esc(srvOn() ? t('Connected') : t('Offline'))}</small></span></div>` : ''}
       ${serverUrl() && platform() !== 'web' ? row('srv-check-update', 'download', t('Check for updates'), `Lessn ${VERSION}`) : ''}
       ${dd(t('Days per week'), 'weekDays', [['auto', t('Auto')], ['5', '5'], ['6', '6'], ['7', '7']], s.weekDays)}
       ${toggle('autoRefresh', t('Refresh on open'), t('Update when you return to the app'))}

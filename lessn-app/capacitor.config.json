@@ -2,7 +2,7 @@
   "appId": "app.lessn.timetable",
   "appName": "Lessn",
   "webDir": "www",
-  "android": { "allowMixedContent": false },
+  "android": { "allowMixedContent": true },
   "plugins": {
     "CapacitorHttp": { "enabled": true },
     "SystemBars": { "insetsHandling": "css", "initialViewportFitValueHint": "cover" }

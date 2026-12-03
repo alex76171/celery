@@ -70,17 +70,17 @@ Settings come from environment variables: `PORT` (default 8787), `LESSN_ROOT` (a
 
 Keep a backup of `data/`, `builds/`, `public/design/` and `server/config/` + `server/db/`.
 
-## Put the server address into the apps (build option)
+## The server address in the apps (build option)
 
-1. In the repository root, open **`lessn.config.json`** and set `"serverUrl": "https://lessn.example.org"`.
-2. Build as usual. Every build writes the address into the app (`lessn-app/www/js/config.js`):
+There is **one** Lessn server. Its address is built into every app and users can't change it:
+
+1. In the repository root, **`lessn.config.json`** sets `"serverUrl": "http://100.86.34.127:8787"`.
+2. Every build writes it into the app (`lessn-app/www/js/config.js`):
    - Android: `cd lessn-app && npm run apk`
    - Windows: `cd lessn-desktop && npm run dist`
-   - Web app: `cd lessn-web && node build.mjs --server` (also copies it to `lessn-server/server/web/app/`)
-   - For one build only: `LESSN_SERVER=https://… npm run apk`
-3. Users can still change the address in the app: **Menu → Settings → Server**.
-
-If no address is set, the online features are hidden. If the server is offline or a feature is turned off in the admin panel, those features show up greyed out.
+   - Web app: `cd lessn-web && node build.mjs --server`
+   - For one build only: `LESSN_SERVER=http://… npm run apk`
+3. If the server moves, change the address there, rebuild, and publish the new version as an update.
 
 ## Publish an update
 
