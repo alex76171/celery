@@ -14,6 +14,7 @@ The online part of Lessn, one server for everyone (not one per class). It provid
 - **App updates.** The apps check for a newer version, show a popup, and **Update** downloads and installs it.
 - A **website** with features, downloads (always the newest release), the release history, the design gallery, privacy info and an FAQ.
 - **Accounts on the website** (`/account`): create an account with your school and WebUntis login (the WebUntis password is only used once to confirm the class and never stored), sign in, edit the profile, see and sign out devices, change the password, download all your data, delete the account.
+- **Phone ↔ PC link through the server.** When a phone and a PC are signed in to the same Lessn account, they always find each other through the server: files, sync, texts and the PC's AI work on any network, even when Wi-Fi and the direct internet link fail. Only devices of the same account can reach each other.
 - The **web app** (`/app`) and a **secure admin panel** (`/admin`). In the admin panel you can also create accounts yourself (for teachers, guests or testing).
 
 No packages are needed: **Node.js 22.13 or newer** is enough.
@@ -32,7 +33,7 @@ lessn-server/                     ← root
 │               │                 (account.json, iserv.json and aikeys.json only encrypted)
 │               └── files/        photos/files/voice messages sent in the messenger
 ├── builds/
-│   ├── android/                  Lessn-5.0.0.apk, Lessn-5.1.0.apk, … + releases.json (notes, required)
+│   ├── android/                  Lessn-5.0.0.apk, Lessn-5.2.0.apk, … + releases.json (notes, required)
 │   └── windows/                  Lessn-Setup-5.0.0.exe, … + releases.json
 ├── server/
 │   ├── server.js                 the main server (start this)
@@ -86,7 +87,7 @@ There is **one** Lessn server. Its address is built into every app and users can
 
 ## Publish an update
 
-- **Admin panel → Updates → Publish a new version.** Choose `Lessn-5.1.0.apk` or `Lessn-Setup-5.1.0.exe` (the version must be in the file name), add what's new, and tick **Required** if old versions should lose the online features until they update.
+- **Admin panel → Updates → Publish a new version.** Choose `Lessn-5.2.0.apk` or `Lessn-Setup-5.2.0.exe` (the version must be in the file name), add what's new, and tick **Required** if old versions should lose the online features until they update.
 - Or copy the file into `builds/android/` / `builds/windows/`. The server picks up the newest version by itself.
 - **Minimum versions** (Admin panel → Updates): apps below them get "Update required". The app keeps working, but the account, messenger, gallery and class features pause until it updates.
 - On Android, **Update** downloads the APK and opens Android's installer (one-time permission "Install unknown apps"; the data stays). On Windows it downloads the installer, starts it and closes Lessn. **Updates must be signed with the same key as the installed app.**
@@ -129,4 +130,4 @@ How it's protected:
 node server/test.js
 ```
 
-This runs the whole server once in a temporary folder: accounts, sync, classes, messenger, calls, gallery, updates and the admin panel.
+This runs the whole server once in a temporary folder: accounts, sync, classes, messenger, calls, the phone ↔ PC device link, gallery, updates and the admin panel.

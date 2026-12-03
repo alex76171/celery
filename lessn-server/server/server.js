@@ -23,7 +23,7 @@ const os = require('node:os');
 const U = require('./lib/util');
 const { P, L, HttpError, send, sendFile, cmpVersion } = U;
 
-const VERSION = '5.1.0';
+const VERSION = '5.2.0';
 const PORT = Number(process.env.PORT || 8788);
 
 // ------------------------------------------------------------ 1. folders
@@ -92,7 +92,7 @@ async function handle(req, res) {
       return accounts.route(req, res, url);
     }
     if (p.startsWith('/api/gallery')) return gallery.route(req, res, url);
-    if (p === '/api/events' || p.startsWith('/api/convs') || p.startsWith('/api/messages') || p.startsWith('/api/files')) return messenger.route(req, res, url);
+    if (p === '/api/events' || p.startsWith('/api/link/') || p.startsWith('/api/convs') || p.startsWith('/api/messages') || p.startsWith('/api/files')) return messenger.route(req, res, url);
     throw new HttpError(404, 'Not found');
   }
   if (p === '/admin' || p.startsWith('/admin/')) return admin.route(req, res, url);

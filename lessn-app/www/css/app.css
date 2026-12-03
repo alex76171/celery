@@ -2140,7 +2140,59 @@ html.desktop[data-nav] .tabs { margin: 0; border-radius: 0; box-shadow: none; }
 .lm-emoji { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; } .lm-emoji button { font-size: 1.6rem; height: 48px; border-radius: 12px; } .lm-emoji button:active { background: var(--surface2); transform: scale(1.2); }
 .lm-media { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; border-radius: var(--r); overflow: hidden; } .lm-media img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
 /* inside a chat the green chat bar replaces the app's title bar (like WhatsApp) */
-#app:has(.lm-room) > header.top { display: none; }
+html:not(.desktop) #app:has(.lm-room) > header.top { display: none; }
 .lm-room .lm-head { padding-top: calc(var(--safe-top) + 6px); }
 .lm-back { margin-right: -4px; }
 html.desktop .lm-back { display: none; }
+
+/* ================================================================ 5.2: messenger fills the screen, chat scrolls inside */
+#main:has(.lm-room) { overflow: hidden; display: flex; flex-direction: column; padding-bottom: 0; }
+#main:has(.lm-room) > #content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lm-room { flex: 1; min-height: 0; display: flex; flex-direction: column; max-width: none; margin: 0; }
+.lm-room .chat { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.lm-room .chat .msgs { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; padding: 10px 12px 4px; }
+.lm-room .composer-dock { position: static; flex: none; padding-bottom: 8px; }
+html:not(.desktop) .lm-room .composer-dock { padding-bottom: calc(var(--safe-bottom) + 8px); }
+
+/* PC: WhatsApp-Desktop layout */
+html.desktop #content:has(.lm-split), html.desktop #content:has(.ai-desk) { max-width: none; margin: 0; }
+html.desktop #main:has(.lm-split) { padding: 0; }
+.lm-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 380px) 1fr; border-top: 1px solid var(--line); }
+.lm-split > .lm-side { overflow-y: auto; border-right: 1px solid var(--line); padding: 14px 12px 80px; background: var(--surface); position: relative; }
+.lm-split > .lm-side .chat-list { box-shadow: none; background: transparent; border-radius: 0; }
+.lm-split > .lm-side .lm-row { border-radius: 12px; } .lm-split > .lm-side .lm-row.on { background: color-mix(in srgb, var(--wa-accent, var(--accent)) 14%, transparent); }
+.lm-split > .lm-side .fab { position: sticky; bottom: 0; float: right; margin-top: 10px; }
+.lm-split > .lm-main { min-height: 0; display: flex; flex-direction: column; }
+.lm-split .lm-room { height: 100%; }
+.lm-split .lm-room .lm-head { padding-top: 8px; }
+.lm-split .lm-room .chat .msgs { padding: 14px 8% 6px; }
+.lm-split .lm-room .composer-dock { padding: 10px 8% 14px; }
+.lm-pick { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text3); text-align: center; background: var(--wa-wall, var(--bg)); }
+.lm-pick .ic { width: 64px; height: 64px; opacity: .5; } .lm-pick h3 { margin: 6px 0 0; color: var(--text2); } .lm-pick p { margin: 0; }
+html.desktop .lm-room .bubble { max-width: min(560px, 70%); }
+html.desktop #main:has(.lm-split) > #content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+html.desktop #main:has(.lm-split) { overflow: hidden; display: flex; flex-direction: column; }
+
+/* PC: AI helper with a chat list */
+.ai-desk { display: grid; grid-template-columns: 270px 1fr; gap: 0; min-height: 100%; }
+.ai-side { position: sticky; top: 0; align-self: start; height: calc(100vh - 90px); display: flex; flex-direction: column; gap: 6px; padding: 14px 12px; border-right: 1px solid var(--line); }
+.ai-side .ai-new { width: 100%; justify-content: center; margin-bottom: 6px; }
+.ai-side-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.ai-side .ai-rec { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 10px; text-align: start; color: var(--text2); font-weight: 550; }
+.ai-side .ai-rec span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-side .ai-rec .ic { width: 17px; height: 17px; flex: none; opacity: .7; }
+.ai-side .ai-rec.on { background: var(--tonal); color: var(--on-tonal); }
+.ai-desk-main { min-width: 0; display: flex; flex-direction: column; }
+.ai-desk-main .chat-wrap { max-width: 920px; width: 100%; margin: 0 auto; padding: 0 28px; }
+html.desktop .ai-desk-main .ai-hero { padding-top: 7vh; }
+html.desktop .ai-desk-main .ai-hello { font-size: clamp(2.2rem, 3.2vw, 3.2rem); }
+html.desktop .ai-desk-main .ai-ask { font-size: clamp(1.8rem, 2.6vw, 2.6rem); }
+html.desktop .ai-desk-main .ai-sugs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; overflow: visible; }
+html.desktop .ai-desk-main .ai-sug { width: auto; min-height: 120px; }
+html.desktop .ai-desk-main .composer-dock { padding-left: 0; padding-right: 0; }
+
+/* 5.2: PC messenger fills the whole window (the room stretches next to the chat list) */
+html.desktop #main { grid-row: 3; min-height: 0; }
+html.desktop .lm-split .lm-room, html.desktop .lm-split .lm-room.chat-wrap { width: 100%; max-width: none; margin: 0; align-self: stretch; }
+html.desktop .lm-split .lm-room .chat { width: 100%; }
+html.desktop .lm-split .lm-pick { flex: 1; }

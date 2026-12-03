@@ -275,7 +275,19 @@ const composer = (placeholder, c) => `<div class="composer-dock">
 </div>`;
 
 /** Start screen of the AI tab: greeting, suggestions, recent chats and the message bar at the bottom. */
-export function viewAI() {
+/** PC: chats on the left (like ChatGPT/Gemini on the web), the AI on the right. */
+const isDesk = () => document.documentElement.classList.contains('desktop');
+function aiDesk(inner) {
+  if (!isDesk()) return inner;
+  const all = chats();
+  return `<div class="ai-desk"><aside class="ai-side">
+      <button class="btn ai-new" data-act="nav" data-view="ai">${icon('square-pen')}${esc(t('New chat'))}</button>
+      <div class="ai-side-list">${all.length ? all.map((c) => `<button class="ai-rec ${S.view === 'ai-chat' && c.id === current ? 'on' : ''}" data-act="ai-open" data-id="${c.id}">${icon(c.kind === 'exam' ? 'graduation-cap' : c.kind === 'homework' ? 'clipboard-list' : 'message-square')}<span>${esc(c.title)}</span></button>`).join('') : `<p class="hint">${esc(t('Your chats appear here.'))}</p>`}</div>
+      <button class="ai-rec" data-act="nav" data-view="ai-settings">${icon('settings-2')}<span>${esc(t('AI helpers'))}</span></button>
+    </aside><div class="ai-desk-main">${inner}</div></div>`;
+}
+export function viewAI() { return aiDesk(viewAIHome()); }
+function viewAIHome() {
   const list = chats().slice(0, 8);
   const name = firstName();
   return `<div class="chat-wrap ai-home">
@@ -286,7 +298,7 @@ export function viewAI() {
     </div>
     ${aiReady() ? '' : `<button class="ai-setup" data-act="setup-ai">${icon('key-round')}<span><b>${esc(t('Set up AI'))}</b><small>${esc(t('Choose an AI provider and add your key.'))}</small></span>${icon('chevron-right', 'row-chev')}</button>`}
     <div class="ai-sugs">${suggestions().map((x, i) => `<button class="ai-sug" data-act="${x.act}" ${x.data} style="--i:${i}"><b>${esc(x.title)}</b><small>${esc(x.sub)}</small><span class="ai-sug-ic">${icon(x.ic)}</span></button>`).join('')}</div>
-    ${list.length ? `<div class="section-title">${esc(t('Recent'))}</div><div class="ai-recent">${list.map((c) => `<button class="ai-rec" data-act="ai-open" data-id="${c.id}">${icon(c.kind === 'exam' ? 'graduation-cap' : c.kind === 'homework' ? 'clipboard-list' : 'message-square')}<span>${esc(c.title)}</span></button>`).join('')}</div>` : ''}
+    ${list.length && !isDesk() ? `<div class="section-title">${esc(t('Recent'))}</div><div class="ai-recent">${list.map((c) => `<button class="ai-rec" data-act="ai-open" data-id="${c.id}">${icon(c.kind === 'exam' ? 'graduation-cap' : c.kind === 'homework' ? 'clipboard-list' : 'message-square')}<span>${esc(c.title)}</span></button>`).join('')}</div>` : ''}
     <div class="grow"></div>
     ${composer(t('Ask the AI…'), { ai: homeAI })}
   </div>`;
@@ -309,7 +321,8 @@ function chatMessages(c) {
     + (S.aiThinking === c.id ? `<div class="gm-ai thinking"><span class="gm-spark spin">${icon('sparkles')}</span><div class="gm-text"><span class="shimmer">${esc(t('Thinking…'))}</span><i class="gm-line"></i><i class="gm-line short"></i></div></div>` : '');
 }
 
-export function viewAIChat() {
+export function viewAIChat() { return aiDesk(viewAIChatInner()); }
+function viewAIChatInner() {
   const c = chats().find((x) => x.id === current);
   if (!c) return emptyState('sparkles', t('No chat selected'));
   setTimeout(() => { const m = $('#main'); if (m) m.scrollTop = m.scrollHeight; }, 0);

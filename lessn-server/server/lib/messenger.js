@@ -20,7 +20,12 @@ function push(accountId, ev) {
 }
 const online = (id) => streams.has(id);
 function pushConv(convId, ev, exceptId) { for (const m of all('SELECT account_id FROM members WHERE conv_id = ?', convId)) if (m.account_id !== exceptId) push(m.account_id, ev); }
-function events(req, res, acc) {
+function events(req, res, acc, url) {
+  // who is listening: the app tells its device id, kind (pc / phone / web) and name (for the phone ↔ PC link)
+  res.lessnDev = str(url?.searchParams.get('dev'), 40).replace(/[^\w-]/g, '') || crypto.randomBytes(6).toString('hex');
+  res.lessnRole = ['pc', 'phone', 'web'].includes(url?.searchParams.get('role')) ? url.searchParams.get('role') : 'web';
+  res.lessnName = str(url?.searchParams.get('name'), 60) || res.lessnRole;
+  res.lessnSince = Date.now();
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'Access-Control-Allow-Origin': '*' });
   res.write(`retry: 3000\ndata: ${JSON.stringify({ type: 'hello', me: acc.id, iceServers: config.get().iceServers, motd: config.get().motd })}\n\n`);
   const first = !streams.has(acc.id);
@@ -173,12 +178,49 @@ async function callRoute(req, res, acc, convId) {
   }
 }
 
+// ------------------------------------------------------------ phone ↔ PC through the server (devices of the same Lessn account)
+// When Wi-Fi and the direct link don't work, the phone sends its request here; the server hands it to the PC over the
+// PC's live connection and returns the PC's answer (and the other way round for the phone's shared folder).
+const linkWait = new Map(); // call id -> { res, acc, timer }
+function linkDevices(acc) {
+  const out = [];
+  for (const r of streams.get(acc.id) || []) if (!out.some((d) => d.id === r.lessnDev)) out.push({ id: r.lessnDev, role: r.lessnRole, name: r.lessnName, since: r.lessnSince });
+  return out;
+}
+async function linkRoute(req, res, url, acc) {
+  const p = url.pathname;
+  if (p === '/api/link/devices' && req.method === 'GET') return send(res, 200, { devices: linkDevices(acc) });
+  if (p === '/api/link/call' && req.method === 'POST') {
+    limit(`link:${acc.id}`, 600, 60000, 'Too many requests between your devices.');
+    const j = await readJsonBody(req, 40 * 1024 * 1024);
+    const target = [...(streams.get(acc.id) || [])].find((r) => r.lessnDev === String(j.to || ''));
+    if (!target) throw new HttpError(404, 'That device is not online. Open Lessn on it (on the PC it can stay in the tray).');
+    const id = crypto.randomUUID();
+    const timeout = Math.min(Math.max(Number(j.timeout) || 60000, 5000), 300000);
+    const timer = setTimeout(() => { linkWait.delete(id); send(res, 504, { error: 'The other device did not answer in time.' }); }, timeout);
+    linkWait.set(id, { res, acc: acc.id, timer });
+    res.on('close', () => { if (!res.writableEnded) { clearTimeout(timer); linkWait.delete(id); } }); // the asking app gave up
+    try { target.write(`data: ${JSON.stringify({ type: 'link-call', id, from: str(j.from, 40), payload: j.payload })}\n\n`); } catch { clearTimeout(timer); linkWait.delete(id); throw new HttpError(502, 'Could not reach the other device.'); }
+    return undefined;
+  }
+  if (p === '/api/link/reply' && req.method === 'POST') {
+    const j = await readJsonBody(req, 40 * 1024 * 1024);
+    const w = linkWait.get(String(j.id || ''));
+    if (!w || w.acc !== acc.id) throw new HttpError(410, 'Request expired');
+    linkWait.delete(String(j.id)); clearTimeout(w.timer);
+    send(w.res, 200, { result: j.result ?? null });
+    return send(res, 200, { ok: true });
+  }
+  throw new HttpError(404, 'Not found');
+}
+
 // ------------------------------------------------------------ routes
 async function route(req, res, url) {
   if (!config.get().features.messenger) throw new HttpError(403, 'The messenger is turned off on this server.');
   const acc = A.authFrom(req, url);
   const p = url.pathname;
-  if (p === '/api/events') return events(req, res, acc);
+  if (p === '/api/events') return events(req, res, acc, url);
+  if (p.startsWith('/api/link/')) return linkRoute(req, res, url, acc);
   if (p === '/api/files' && req.method === 'POST') return upload(req, res, acc);
   let m = /^\/api\/files\/([\w-]{36})$/.exec(p);
   if (m) return download(req, res, acc, m[1]);

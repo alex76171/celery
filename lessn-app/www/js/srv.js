@@ -220,6 +220,13 @@ async function untisInfo() {
   return { server: String(a.server).replace(/^https?:\/\//, '').replace(/\/.*$/, ''), school: a.school, schoolName: a.schoolName, klasseId: k.id, klasseName: k.name, token: token || '', name: a.username };
 }
 const deviceName = () => (platform() === 'windows' ? 'Windows PC' : platform() === 'android' ? 'Android phone' : 'Browser');
+/** A stable id for this device (so the phone finds "its" PC again through the server). */
+export function deviceId() {
+  let id = localStorage.getItem('lessn:devId');
+  if (!id) { id = `${platform()}-${crypto.getRandomValues(new Uint32Array(2)).join('')}`; localStorage.setItem('lessn:devId', id); }
+  return id;
+}
+const keepLiveHidden = () => platform() === 'windows' || window.__lessnInCall; // the PC stays reachable from the tray
 async function afterSignIn(j, password) {
   const key = await deriveKey(password, j.me.id);
   write(ACC, { session: j.session, me: j.me, key, server: serverUrl() });
@@ -252,13 +259,16 @@ const listeners = new Set();
 export const onLive = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 let es = null;
 export function startLive() {
-  if (es || !signedIn() || !has('messenger') || document.hidden) return;
-  es = new EventSource(`${serverUrl()}/api/events?t=${encodeURIComponent(account().session)}`);
+  if (es || !signedIn() || !has('messenger') || (document.hidden && !keepLiveHidden())) return;
+  const role = platform() === 'windows' ? 'pc' : platform() === 'android' ? 'phone' : 'web';
+  const name = deviceName();
+  es = new EventSource(`${serverUrl()}/api/events?t=${encodeURIComponent(account().session)}&dev=${encodeURIComponent(deviceId())}&role=${role}&name=${encodeURIComponent(name)}`);
   // (re)connected: anything missed while the app was in the background is loaded again
   es.onopen = () => { for (const fn of listeners) { try { fn({ type: 'reconnect' }); } catch { /* ignore */ } } };
   es.onmessage = (e) => {
     let ev; try { ev = JSON.parse(e.data); } catch { return; }
     if (ev.type === 'notice') notice(ev.text);
+    if (ev.type === 'link-call') { answerLink(ev); return; }
     for (const fn of listeners) { try { fn(ev); } catch (err) { console.warn(err); } }
   };
   es.onerror = () => { if (es?.readyState === 2) { es = null; setTimeout(startLive, 5000); } };
@@ -267,8 +277,27 @@ export function stopLive() { es?.close(); es = null; }
 window.__lessnLive = () => ({ es: es ? es.readyState : null, listeners: listeners.size, hidden: document.hidden });
 document.addEventListener('visibilitychange', () => {
   // keep the line open while a call runs; otherwise only while the app is visible
-  if (document.hidden) { if (!window.__lessnInCall) stopLive(); } else { startLive(); checkServer(); syncAccount(true); }
+  if (document.hidden) { if (!keepLiveHidden()) stopLive(); } else { startLive(); checkServer(); syncAccount(true); }
 });
+
+// ------------------------------------------------------------ phone ↔ PC through the server (same Lessn account)
+/** Devices of this account that are online right now: [{ id, role: pc|phone|web, name }] (without this one). */
+export async function linkDevices() {
+  if (!signedIn() || !has('messenger')) return [];
+  try { return (await api('/api/link/devices')).devices.filter((d) => d.id !== deviceId()); } catch { return []; }
+}
+/** Sends a request to another of my devices and waits for its answer. */
+export async function linkCall(to, payload, timeout = 60000) {
+  const j = await api('/api/link/call', { method: 'POST', body: { to, from: deviceId(), payload, timeout }, timeout: timeout + 5000 });
+  return j.result;
+}
+// a function declaration (hoisted), because link.js registers itself while the modules are still loading
+export function onLinkCall(fn) { window.__lessnLinkHandler = fn; }
+async function answerLink(ev) {
+  let result;
+  try { result = window.__lessnLinkHandler ? await window.__lessnLinkHandler(ev.payload || {}, ev.from) : { error: 'Not ready' }; } catch (e) { result = { error: e.message || 'Error' }; }
+  api('/api/link/reply', { method: 'POST', body: { id: ev.id, result }, timeout: 120000 }).catch(() => {});
+}
 
 // ------------------------------------------------------------ start
 let started = false;
@@ -282,7 +311,7 @@ export async function startServer() {
   syncAccount(true);
   setInterval(() => { checkServer(); syncAccount(true); }, 3 * 60000);
   // the live line can drop (sleep, network change): open it again while the app is visible
-  setInterval(() => { if (!es && !document.hidden) startLive(); }, 15000);
+  setInterval(() => { if (!es && (!document.hidden || keepLiveHidden())) startLive(); }, 15000);
   setInterval(() => checkUpdates(), 6 * 3600000);
   // push local changes soon after they happen
   import('./sync.js').then((m) => m.onLocalChange(() => syncAccount(true)));

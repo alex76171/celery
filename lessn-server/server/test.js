@@ -81,6 +81,23 @@ server.listen(0, async () => {
     assert.ok(pub.item && fs.existsSync(path.join(root, 'public', 'design', 'themes', `${pub.item.id}.gui`)));
     assert.equal((await call('/api/gallery', { method: 'POST', tok: lena.session, body: { kind: 'gui', name: 'Bad', gui: { type: 'lessn-gui', theme: { x: '<script>alert(1)</script>' } } } })).status, 400);
     assert.ok((await call('/api/gallery')).j.items.length >= 5); ok('gallery publish/list (scripts refused)');
+    // phone <-> PC through the server (same account)
+    const lp = await call('/api/account/login', { method: 'POST', body: { username: 'lena', password: 'secret-pass', device: 'PC' } });
+    const pcTok = (lp.j.session) || lena.session;
+    await new Promise((resolve) => {
+      http.get(`${base}/api/events?t=${pcTok}&dev=pc-1&role=pc&name=Lena%27s%20PC`, (res) => {
+        res.on('data', (c) => { for (const l of String(c).split('\n')) if (l.startsWith('data: ')) { const e = JSON.parse(l.slice(6)); if (e.type === 'link-call') call('/api/link/reply', { method: 'POST', tok: pcTok, body: { id: e.id, result: { echo: e.payload.x } } }); } });
+        resolve();
+      });
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    const devs = (await call('/api/link/devices', { tok: lena.session })).j.devices;
+    assert.ok(devs.some((d) => d.id === 'pc-1' && d.role === 'pc'), JSON.stringify(devs));
+    assert.equal((await call('/api/link/devices', { tok: max.session })).j.devices.some((d) => d.id === 'pc-1'), false);
+    const lc = await call('/api/link/call', { method: 'POST', tok: lena.session, body: { to: 'pc-1', payload: { x: 42 }, timeout: 5000 } });
+    assert.equal(lc.j.result.echo, 42, JSON.stringify(lc));
+    assert.equal((await call('/api/link/call', { method: 'POST', tok: max.session, body: { to: 'pc-1', payload: {} } })).status, 404);
+    ok('device link: same account finds the PC and gets answers, other accounts cannot');
     // updates
     fs.writeFileSync(path.join(root, 'builds', 'android', 'Lessn-5.1.0.apk'), Buffer.concat([Buffer.from('PK'), Buffer.alloc(3000)]));
     const u = (await call('/api/updates?platform=android&version=5.0.0')).j;

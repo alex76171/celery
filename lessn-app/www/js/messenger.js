@@ -74,7 +74,7 @@ function onEvent(ev) {
       setTimeout(paintTyping, 4200);
       break;
     }
-    case 'presence': for (const c of M.convs || []) for (const m of c.members) if (m.id === ev.user) m.online = ev.online; if (S.view === 'msgs') render(); break;
+    case 'presence': for (const c of M.convs || []) for (const m of c.members) if (m.id === ev.user) m.online = ev.online; paintList(); break;
     case 'conv': case 'conv-removed': loadConvs(); break;
     case 'call-ring': ring(ev); break;
     case 'call-join': case 'call-leave': case 'call-signal': case 'call-end': case 'call-decline': case 'call-state': callEvent(ev); break;
@@ -83,7 +83,15 @@ function onEvent(ev) {
 }
 const preview = (m) => (m.deleted ? t('Message deleted') : m.kind === 'image' ? `📷 ${t('Photo')}` : m.kind === 'voice' ? `🎤 ${t('Voice message')}` : m.kind === 'file' ? `📎 ${m.file?.name || t('File')}` : m.kind === 'video' ? `🎬 ${t('Video')}` : m.kind === 'poll' ? `📊 ${m.meta?.question || t('Poll')}` : m.kind === 'call' ? (m.meta?.missed ? `📞 ${t('Missed call')}` : `📞 ${m.meta?.video ? t('Video call') : t('Call')}`) : m.text);
 let paintTimer = null;
+const isDesk = () => document.documentElement.classList.contains('desktop');
+/** PC: the chat list on the left is updated in place (the open chat and what you type stay). */
+function paintList() {
+  const box = document.querySelector('.lm-split .lm-list');
+  if (box && M.convs) { box.innerHTML = listRows(); return; }
+  if (S.view === 'msgs' && !document.querySelector('.lm-split')) render();
+}
 function paint(convId) {
+  if (document.querySelector('.lm-split')) { clearTimeout(paintTimer); paintTimer = setTimeout(paintList, 60); if (M.cur === convId) paintMsgs(); return; }
   if (S.view === 'msgs' || (S.view === 'today')) { clearTimeout(paintTimer); paintTimer = setTimeout(render, 80); }
   if (S.view === 'msg-room' && M.cur === convId) paintMsgs();
 }
@@ -97,26 +105,36 @@ export function viewMsgs() {
       <button class="btn" data-act="account">${icon('user')}${esc(t('Sign in or create an account'))}</button></div>`;
   }
   if (!M.convs) { loadConvs(); return `<div class="pad">${skeleton(6)}</div>`; }
-  const q = M.q.toLowerCase();
   const f = M.filter || 'all';
   const archived = M.convs.filter((c) => c.me?.archived).length;
-  const list = M.convs.filter((c) => (f === 'archived' ? c.me?.archived : !c.me?.archived)
-    && (f !== 'unread' || c.unread) && (f !== 'groups' || c.kind !== 'dm')
-    && (!q || c.name.toLowerCase().includes(q) || c.members.some((m) => m.name.toLowerCase().includes(q))));
+  const list = filtered();
   const chip = (k, l, n) => `<button class="chip ${f === k ? 'on' : ''}" data-act="lm-filter" data-f="${k}">${esc(l)}${n ? ` <em>${n}</em>` : ''}</button>`;
-  return `<div class="pad lm-wrap" ${designAttrs()}>
+  const side = `
     <div class="lm-top"><label class="search">${icon('search')}<input id="lm-q" placeholder="${esc(t('Search chats'))}" value="${esc(M.q)}" autocomplete="off"></label>
       <button class="icon-btn" data-act="lm-design" aria-label="${esc(t('Chat design'))}">${icon('palette')}</button></div>
     <div class="chips scroll lm-filters">${chip('all', t('All'))}${chip('unread', t('Unread'), M.convs.filter((c) => c.unread && !c.me?.archived).length)}${chip('groups', t('Groups'))}${archived ? chip('archived', t('Archived'), archived) : ''}</div>
-    ${list.length ? `<div class="card chat-list lm-list">${list.map(convRow).join('')}</div>` : emptyState('messages-square', f === 'all' ? t('No chats yet') : t('Nothing here'), f === 'all' ? t('Start one with the button below.') : '')}
-    <button class="fab" data-act="lm-new" aria-label="${esc(t('New chat'))}">${icon('square-pen')}</button>
-  </div>`;
+    ${list.length || isDesk() ? `<div class="card chat-list lm-list">${listRows()}</div>` : emptyState('messages-square', f === 'all' ? t('No chats yet') : t('Nothing here'), f === 'all' ? t('Start one with the button below.') : '')}
+    <button class="fab" data-act="lm-new" aria-label="${esc(t('New chat'))}">${icon('square-pen')}</button>`;
+  // PC: list on the left, the open chat on the right (like WhatsApp Desktop)
+  if (isDesk()) {
+    return `<div class="lm-split" ${designAttrs()}><div class="pad lm-wrap lm-side" ${designAttrs()}>${side}</div>
+      <div class="lm-main">${M.cur && conv() ? viewRoom() : `<div class="lm-pick">${icon('messages-square')}<h3>${esc(t('Lessn Messenger'))}</h3><p>${esc(t('Pick a chat on the left or start a new one.'))}</p></div>`}</div></div>`;
+  }
+  return `<div class="pad lm-wrap" ${designAttrs()}>${side}</div>`;
 }
+function filtered() {
+  const q = M.q.toLowerCase();
+  const f = M.filter || 'all';
+  return (M.convs || []).filter((c) => (f === 'archived' ? c.me?.archived : !c.me?.archived)
+    && (f !== 'unread' || c.unread) && (f !== 'groups' || c.kind !== 'dm')
+    && (!q || c.name.toLowerCase().includes(q) || c.members.some((m) => m.name.toLowerCase().includes(q))));
+}
+const listRows = () => filtered().map(convRow).join('') || `<div class="row"><small>${esc(t('Nothing here'))}</small></div>`;
 function convRow(c) {
   const other = c.kind === 'dm' ? c.members.find((m) => m.id !== myId()) : null;
   const typing = M.typing[c.id]?.until > Date.now();
   const last = c.last;
-  return `<button class="chat-row lm-row ${c.unread ? 'unread' : ''}" data-act="lm-open" data-id="${c.id}">
+  return `<button class="chat-row lm-row ${c.unread ? 'unread' : ''} ${isDesk() && c.id === M.cur ? 'on' : ''}" data-act="lm-open" data-id="${c.id}">
     ${avatar(c.name, c.color, other?.online, c.kind === 'dm' ? '' : 'group')}
     <span class="chat-row-text"><span class="chat-row-top"><b>${c.kind === 'class' ? icon('users', 'mini') : ''}${esc(c.name)}</b>${c.me?.pinned ? icon('star', 'mini') : ''}${c.me?.muted ? icon('bell-off', 'mini') : ''}<small>${last ? esc(timeOf(last.created)) : ''}</small></span>
       <span class="chat-row-bottom"><span>${c.call ? `<em class="lm-live">${icon('video', 'mini')}${esc(t('Call running'))}</em>` : typing ? `<em>${esc(t('typing…'))}</em>` : last ? esc(`${last.from && c.kind !== 'dm' && last.kind !== 'system' ? `${last.from.id === myId() ? t('You') : last.from.name.split(' ')[0]}: ` : ''}${preview(last)}`.slice(0, 80)) : esc(t('No messages yet'))}</span>${c.unread ? `<i class="badge-n">${c.unread > 99 ? '99+' : c.unread}</i>` : ''}</span></span>
@@ -134,7 +152,7 @@ export function msgHomeBlock() {
 // ------------------------------------------------------------ one chat
 async function openConv(id) {
   M.cur = id; M.reply = null; M.edit = null;
-  setView('msg-room', 'left');
+  if (isDesk()) { if (S.view === 'msgs') render(); else setView('msgs', 'left'); } else setView('msg-room', 'left');
   if (!M.msgs[id]) { try { await loadMessages(id); } catch (e) { toast(t(e.message), 'err'); } }
   paintMsgs(true);
   markRead(id);
@@ -210,9 +228,10 @@ function paintMsgs(toBottom = false) {
   if (!box || !c) return;
   const list = M.msgs[c.id];
   if (!list) return;
-  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  const sc = box.closest('.chat') || box;
+  const near = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160;
   box.innerHTML = `${M.more[c.id] ? `<button class="btn small ghost center-btn" data-act="lm-more">${esc(t('Earlier messages'))}</button>` : ''}${list.length ? list.map((m, i) => msgHtml(m, list[i - 1], c)).join('') : `<div class="lm-empty">${icon('messages-square')}<p>${esc(t('Say hi! 👋'))}</p></div>`}`;
-  if (toBottom || near) box.scrollTop = box.scrollHeight;
+  if (toBottom || near) sc.scrollTop = sc.scrollHeight;
   const pinned = list.filter((m) => m.pinned && !m.deleted).pop();
   let pin = $('#lm-pin');
   if (pinned) {
@@ -226,7 +245,7 @@ function paintTyping() {
   if (!el) return;
   const ty = M.typing[M.cur];
   el.innerHTML = ty && ty.until > Date.now() ? `<span class="dots"><i></i><i></i><i></i></span>${esc(t('{name} is typing…', { name: ty.name.split(' ')[0] }))}` : '';
-  if (S.view === 'msgs') render();
+  paintList();
 }
 async function markRead(id) {
   const list = M.msgs[id];
@@ -240,7 +259,7 @@ async function markRead(id) {
 // ------------------------------------------------------------ sending
 let typingSent = 0;
 export function msgInput(el) {
-  if (el.id === 'lm-q') { M.q = el.value; const box = $('.lm-list'); if (box) { const tmp = document.createElement('div'); tmp.innerHTML = viewMsgs(); const n = tmp.querySelector('.lm-list'); if (n) box.innerHTML = n.innerHTML; } return true; }
+  if (el.id === 'lm-q') { M.q = el.value; const box = $('.lm-list'); if (box) box.innerHTML = listRows(); return true; }
   if (el.id === 'lm-input') {
     el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
     if (Date.now() - typingSent > 3000 && el.value) { typingSent = Date.now(); api(`/api/convs/${M.cur}/typing`, { method: 'POST', body: {} }).catch(() => {}); }
