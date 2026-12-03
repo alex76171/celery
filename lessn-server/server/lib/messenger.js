@@ -72,6 +72,8 @@ function addMessage(convId, senderId, o) {
   const r = run('INSERT INTO messages (conv_id, sender_id, kind, text, file, reply_to, meta, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     convId, senderId, o.kind || 'text', o.text || '', o.file ? JSON.stringify(o.file) : null, o.replyTo || null, JSON.stringify(o.meta || {}), now);
   run('UPDATE convs SET updated = ? WHERE id = ?', now, convId);
+  // archived chats come back to the list when a new message arrives
+  if (senderId) run('UPDATE members SET archived = 0 WHERE conv_id = ? AND account_id != ? AND archived = 1', convId, senderId);
   const m = msgOut(one('SELECT * FROM messages WHERE id = ?', Number(r.lastInsertRowid)));
   if (senderId) run('UPDATE members SET last_read = ? WHERE conv_id = ? AND account_id = ?', m.id, convId, senderId);
   pushConv(convId, { type: 'msg', message: m });

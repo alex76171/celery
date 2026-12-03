@@ -11,6 +11,13 @@ Lessn is an unofficial Android and Windows app for WebUntis. It shows your timet
 
 If the search can't find your school, tap **Enter the server manually** and type the server (e.g. `nessa.webuntis.com`, or paste the full URL) and the school login name (the `school=` value in that URL).
 
+## What's new in 5.1
+
+- **One fixed Lessn server** (https://latinas-carter-sleeping-indicating.trycloudflare.com). No address input anywhere; it is built into every app.
+- **Messenger looks like WhatsApp**: green chat bar, doodle wallpaper, bubbles with tails, ✓✓ in blue when read, green unread badges. New **Chat design** (palette button): 5 color themes (Classic green, App colors, Midnight, Ocean, Rose), 6 wallpapers, 3 bubble shapes, 3 text sizes, Enter-to-send. Plus: filters (All / Unread / Groups / Archived), archive chats, emoji picker, double-tap a message for ❤️, photos/files/pinned messages in the chat info.
+- **Website**: much more information (features, messenger, customize, how it works, privacy, FAQ), download buttons that always work, a releases list, and **account creation and management** on `/account`.
+- Admin panel: create accounts.
+
 ## What's new in 5.0
 
 - **Lessn Server**: one server for everyone (see [`lessn-server/`](../lessn-server/README.md)). It stores each student's data in `data/<school number>/<class>/<student>/`, keeps the app builds in `builds/android` and `builds/windows`, hosts the website with downloads and the web app, and comes with a secure **admin panel**. Set its address once in **`lessn.config.json`** (build option) or in the app under **Menu → Settings → Server**. Features that need it are hidden without a server and greyed out while it is offline.

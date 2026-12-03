@@ -61,6 +61,7 @@ export const DEFAULTS = {
   navStyle: 'bar', // bar | floating | minimal
   navLabels: 'always', // always | active | never
   menuStyle: 'sheet', // sheet | pop
+  msgTheme: 'whatsapp', msgWallpaper: 'doodle', msgBubble: 'tail', msgFont: 'normal', msgEnter: true,
   layout: {}, // per tab: { home: [{id,on}], tasks: {...}, exams: {...}, menu: {...} }
   theme: 'auto', // auto | material-light | material-dark | glass-light | glass-dark | amoled
   animations: true,

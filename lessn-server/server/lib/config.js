@@ -8,7 +8,7 @@ const { P, L, readJson, writeJson, ensureDir, hashSecret } = require('./util');
 
 const DEFAULTS = {
   name: 'Lessn',
-  publicUrl: '',              // e.g. https://lessn.example.org (used in links on the website)
+  publicUrl: 'https://latinas-carter-sleeping-indicating.trycloudflare.com', // the address everyone uses
   motd: '',                   // message shown in every app (announcement)
   registration: true,         // new Lessn accounts allowed
   verifyUntis: true,          // accounts are checked with the school's WebUntis (recommended)
@@ -33,6 +33,7 @@ function load() {
   ensureDir(P.config);
   const saved = readJson(FILE(), null);
   cfg = merge(DEFAULTS, saved || {});
+  if (!cfg.publicUrl) cfg.publicUrl = DEFAULTS.publicUrl;
   if (!saved) { writeJson(FILE(), cfg); L.ok('config', `created ${path.relative(P.root, FILE())}`); }
   return cfg;
 }

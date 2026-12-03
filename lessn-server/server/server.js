@@ -12,7 +12,7 @@
 //    public/design/  themes/ layouts/ guis/ wallpapers/ icons/ fonts/   the public design gallery
 //
 //  Start:   node server/server.js            (Node.js 22.13 or newer, no packages needed)
-//  Options: PORT=8787  LESSN_ROOT=/path/to/root  LESSN_TRUST_PROXY=1 (behind nginx/Caddy/Cloudflare)
+//  Options: PORT=8788  LESSN_ROOT=/path/to/root  LESSN_TRUST_PROXY=1 (behind nginx/Caddy/Cloudflare)
 // =====================================================================================================
 'use strict';
 process.removeAllListeners('warning');
@@ -23,8 +23,8 @@ const os = require('node:os');
 const U = require('./lib/util');
 const { P, L, HttpError, send, sendFile, cmpVersion } = U;
 
-const VERSION = '5.0.0';
-const PORT = Number(process.env.PORT || 8787);
+const VERSION = '5.1.0';
+const PORT = Number(process.env.PORT || 8788);
 
 // ------------------------------------------------------------ 1. folders
 function setupFolders() {
@@ -69,7 +69,7 @@ for (const pl of ['android', 'windows']) {
 L.info('config', `features: ${Object.entries(cfg.features).map(([k, v]) => `${k}${v ? '' : ' OFF'}`).join(', ')} · new accounts ${cfg.registration ? 'open' : 'closed'} · WebUntis check ${cfg.verifyUntis ? 'on' : 'OFF'}`);
 
 // ------------------------------------------------------------ 3. requests
-const OPEN_API = new Set(['/api/info', '/api/updates', '/api/health']);
+const OPEN_API = new Set(['/api/info', '/api/updates', '/api/health', '/api/releases']);
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname.replace(/\/{2,}/g, '/');
@@ -86,8 +86,8 @@ async function handle(req, res) {
     if (!OPEN_API.has(p) && v && c.minVersion?.[pl] && cmpVersion(v, c.minVersion[pl]) < 0) {
       return send(res, 426, { error: 'Please update Lessn to use this.', update: updates.check(pl, v) }, { 'X-Lessn-Update': '1' });
     }
-    if (p === '/api/updates') return updates.route(req, res, url);
-    if (p.startsWith('/api/account') || p === '/api/sync' || p.startsWith('/api/class') || p === '/api/users') {
+    if (p === '/api/updates' || p === '/api/releases') return updates.route(req, res, url);
+    if (p.startsWith('/api/account') || p === '/api/schools' || p === '/api/sync' || p.startsWith('/api/class') || p === '/api/users') {
       if (!c.features.accounts) throw new HttpError(403, 'Accounts are turned off on this server.');
       return accounts.route(req, res, url);
     }
@@ -143,13 +143,11 @@ setInterval(() => { const r = run('DELETE FROM sessions WHERE last_used < ?', Da
 
 if (require.main === module) {
   server.listen(PORT, () => {
-    const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
     L.ok('start', `ready on port ${PORT}`);
     L.info('start', `website        http://localhost:${PORT}/`);
     L.info('start', `web app        http://localhost:${PORT}/app`);
     L.info('start', `admin panel    http://localhost:${PORT}/admin   (code: see the start log or server/config/ADMIN-CODE.txt)`);
-    for (const ip of ips) L.info('start', `in your network: http://${ip}:${PORT}/`);
-    L.info('start', 'apps need an https address that is reachable from the internet (see README.md)');
+    if (config.get().publicUrl) L.info('start', `public address: ${config.get().publicUrl}`);
   });
 }
 process.on('SIGINT', () => { L.info('stop', 'shutting down'); server.close(); process.exit(0); });

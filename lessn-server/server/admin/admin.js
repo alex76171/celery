@@ -71,13 +71,27 @@ const VIEWS = {
   async accounts(main, q = '') {
     const r = await api(`accounts?q=${encodeURIComponent(q)}`);
     main.innerHTML = `<h2>Accounts <span class="mut">(${r.total})</span></h2>
-      <div class="toolbar"><input id="acc-q" placeholder="Search name, username, class, school…" value="${esc(q)}" style="max-width:420px"><button id="acc-go">Search</button></div>
+      <div class="toolbar"><input id="acc-q" placeholder="Search name, username, class, school…" value="${esc(q)}" style="max-width:420px"><button id="acc-go">Search</button><button class="ghost" id="acc-new">+ Create account</button></div>
       <table><tr><th>Name</th><th>School / class</th><th>Folder</th><th>Last seen</th><th></th></tr>
       ${r.accounts.map((a) => `<tr class="click" data-acc="${a.id}"><td><b>${esc(a.name)}</b> ${a.online ? '<span class="tag ok">online</span>' : ''}${a.banned ? '<span class="tag bad">blocked</span>' : ''}${a.role === 'moderator' ? '<span class="tag warn">moderator</span>' : ''}<br><span class="mut">@${esc(a.username)}</span></td>
         <td>${esc(a.school)} <span class="mut">(${esc(a.schoolNumber)})</span><br>${esc(a.class)}</td><td class="mono mut">${esc(a.folder)}</td><td>${ago(a.lastSeen)}</td><td>›</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nobody found</td></tr>'}</table>`;
     const go = () => VIEWS.accounts(main, $('#acc-q').value);
     $('#acc-go').onclick = go; $('#acc-q').onkeydown = (e) => { if (e.key === 'Enter') go(); };
     main.querySelectorAll('[data-acc]').forEach((tr) => { tr.onclick = () => account(Number(tr.dataset.acc)); });
+    $('#acc-new').onclick = () => {
+      modal(`<h2>Create account</h2><p class="mut">For people without WebUntis (teachers, guests, testing). Students can also sign up themselves on the website or in the app.</p>
+        <div class="two"><div><label>Username</label><input id="na-user" autocomplete="off"></div><div><label>Password (8+ characters)</label><input id="na-pass" type="text" autocomplete="off"></div>
+        <div><label>Name</label><input id="na-name"></div><div><label>Role</label><select id="na-role"><option value="user">user</option><option value="moderator">moderator</option></select></div>
+        <div><label>School number / name (folder)</label><input id="na-school" placeholder="e.g. 4245800"></div><div><label>School name</label><input id="na-sname"></div>
+        <div><label>Class</label><input id="na-class" placeholder="e.g. 10a"></div></div>
+        <button id="na-go" style="margin-top:14px">Create</button>`);
+      $('#na-go').onclick = async () => {
+        try {
+          await api('accounts', { method: 'POST', body: { username: $('#na-user').value.trim(), password: $('#na-pass').value, name: $('#na-name').value.trim(), role: $('#na-role').value, schoolNo: $('#na-school').value.trim(), schoolName: $('#na-sname').value.trim(), className: $('#na-class').value.trim() } });
+          closeModal(); toast('Account created'); VIEWS.accounts(main, q);
+        } catch (e) { fail(e); }
+      };
+    };
   },
 
   async files(main, root = 'data', p = '/') {

@@ -98,10 +98,17 @@ export function viewMsgs() {
   }
   if (!M.convs) { loadConvs(); return `<div class="pad">${skeleton(6)}</div>`; }
   const q = M.q.toLowerCase();
-  const list = M.convs.filter((c) => !c.me?.archived && (!q || c.name.toLowerCase().includes(q) || c.members.some((m) => m.name.toLowerCase().includes(q))));
-  return `<div class="pad">
-    <label class="search">${icon('search')}<input id="lm-q" placeholder="${esc(t('Search chats'))}" value="${esc(M.q)}" autocomplete="off"></label>
-    ${list.length ? `<div class="card chat-list lm-list">${list.map(convRow).join('')}</div>` : emptyState('messages-square', t('No chats yet'), t('Start one with the button below.'))}
+  const f = M.filter || 'all';
+  const archived = M.convs.filter((c) => c.me?.archived).length;
+  const list = M.convs.filter((c) => (f === 'archived' ? c.me?.archived : !c.me?.archived)
+    && (f !== 'unread' || c.unread) && (f !== 'groups' || c.kind !== 'dm')
+    && (!q || c.name.toLowerCase().includes(q) || c.members.some((m) => m.name.toLowerCase().includes(q))));
+  const chip = (k, l, n) => `<button class="chip ${f === k ? 'on' : ''}" data-act="lm-filter" data-f="${k}">${esc(l)}${n ? ` <em>${n}</em>` : ''}</button>`;
+  return `<div class="pad lm-wrap" ${designAttrs()}>
+    <div class="lm-top"><label class="search">${icon('search')}<input id="lm-q" placeholder="${esc(t('Search chats'))}" value="${esc(M.q)}" autocomplete="off"></label>
+      <button class="icon-btn" data-act="lm-design" aria-label="${esc(t('Chat design'))}">${icon('palette')}</button></div>
+    <div class="chips scroll lm-filters">${chip('all', t('All'))}${chip('unread', t('Unread'), M.convs.filter((c) => c.unread && !c.me?.archived).length)}${chip('groups', t('Groups'))}${archived ? chip('archived', t('Archived'), archived) : ''}</div>
+    ${list.length ? `<div class="card chat-list lm-list">${list.map(convRow).join('')}</div>` : emptyState('messages-square', f === 'all' ? t('No chats yet') : t('Nothing here'), f === 'all' ? t('Start one with the button below.') : '')}
     <button class="fab" data-act="lm-new" aria-label="${esc(t('New chat'))}">${icon('square-pen')}</button>
   </div>`;
 }
@@ -140,7 +147,7 @@ export function viewRoom() {
   setTimeout(() => paintMsgs(true), 0);
   const other = c.kind === 'dm' ? c.members.find((m) => m.id !== myId()) : null;
   const sub = c.kind === 'dm' ? (other?.online ? t('online') : other?.status || '') : t('{n} members', { n: c.members.length });
-  return `<div class="chat-wrap lm-room"><div class="lm-head">
+  return `<div class="chat-wrap lm-room" ${designAttrs()}><div class="lm-head"><button class="icon-btn lm-back" data-act="back" aria-label="${esc(t('Back'))}">${icon('chevron-left')}</button>
       <button class="lm-head-main" data-act="lm-info">${avatar(c.name, c.color, other?.online, c.kind === 'dm' ? '' : 'group')}<span><b>${esc(c.name)}</b><small id="lm-sub">${esc(sub)}</small></span></button>
       ${has('calls') ? `<button class="icon-btn" data-act="lm-call" data-video="0" aria-label="${esc(t('Call'))}">${icon('volume-2')}</button><button class="icon-btn" data-act="lm-call" data-video="1" aria-label="${esc(t('Video call'))}">${icon('video')}</button>` : ''}
     </div>
@@ -153,6 +160,7 @@ export function viewRoom() {
         <button type="button" class="send" data-act="lm-voice-send" aria-label="${esc(t('Send'))}">${icon('send')}</button></div>
       <form class="composer gem" id="lm-composer">
         <button type="button" class="attach" data-act="lm-attach" aria-label="${esc(t('Attach'))}">${icon('plus')}</button>
+        <button type="button" class="attach emoji" data-act="lm-emoji" aria-label="${esc(t('Emoji'))}">😊</button>
         <textarea id="lm-input" rows="1" placeholder="${esc(t('Message'))}" enterkeyhint="send"></textarea>
         <button type="button" class="send mic" data-act="lm-voice" aria-label="${esc(t('Voice message'))}">${icon('mic')}</button>
         <button class="send txt-send" aria-label="${esc(t('Send'))}">${icon('send')}</button>
@@ -243,7 +251,8 @@ export function msgInput(el) {
   return false;
 }
 document.addEventListener('submit', (e) => { if (e.target.id === 'lm-composer') { e.preventDefault(); sendText(); } });
-document.addEventListener('keydown', (e) => { if (e.target.id === 'lm-input' && e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); sendText(); } });
+document.addEventListener('dblclick', (e) => { const b = e.target.closest('.lm-room .bubble[data-id]'); if (b && !getSelection()?.toString()) msgAction('lm-react', { id: b.dataset.id, e: '❤️' }); });
+document.addEventListener('keydown', (e) => { if (e.target.id === 'lm-input' && e.key === 'Enter' && !e.shiftKey && (S.settings.msgEnter !== false) && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); sendText(); } });
 async function sendText() {
   const el = $('#lm-input');
   const text = el?.value.trim();
@@ -385,6 +394,42 @@ function newChat(group = false) {
     <div class="card" id="lm-users">${usersHtml()}</div>
     ${group ? `<button class="btn" data-act="lm-make-group">${icon('users')}${esc(t('Create group'))}</button>` : ''}`, { full: true });
 }
+/** Photos, files and pinned messages of a chat (from what is loaded). */
+function mediaHtml(c) {
+  const list = (M.msgs[c.id] || []).filter((m) => !m.deleted);
+  const pics = list.filter((m) => m.kind === 'image' && m.file).slice(-12).reverse();
+  const files = list.filter((m) => ['file', 'voice', 'video'].includes(m.kind) && m.file).slice(-6).reverse();
+  const pins = list.filter((m) => m.pinned).slice(-5).reverse();
+  return `${pics.length ? `<div class="section-title">${icon('image')}${esc(t('Photos'))}</div><div class="lm-media">${pics.map((m) => `<button data-act="lm-view" data-id="${m.id}"><img src="${esc(fileUrl(m.file.id))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
+    ${files.length ? `<div class="section-title">${icon('file')}${esc(t('Files'))}</div><div class="card">${files.map((m) => `<button class="row" data-act="lm-view" data-id="${m.id}"><span class="row-ic">${icon(m.kind === 'voice' ? 'mic' : m.kind === 'video' ? 'video' : 'file')}</span><span class="row-text"><b>${esc(m.file.name)}</b><small>${esc(m.from?.name || '')} · ${esc(timeOf(m.created))}</small></span></button>`).join('')}</div>` : ''}
+    ${pins.length ? `<div class="section-title">${icon('star')}${esc(t('Pinned'))}</div><div class="card">${pins.map((m) => `<button class="row" data-act="lm-goto" data-id="${m.id}"><span class="row-text"><b>${esc(m.from?.name || '')}</b><small>${esc(preview(m).slice(0, 100))}</small></span></button>`).join('')}</div>` : ''}`;
+}
+
+// ------------------------------------------------------------ chat design (WhatsApp-like by default)
+const DESIGN = {
+  msgTheme: [['whatsapp', 'Classic green'], ['lessn', 'App colors'], ['midnight', 'Midnight'], ['ocean', 'Ocean'], ['rose', 'Rose']],
+  msgWallpaper: [['doodle', 'Doodles'], ['plain', 'Plain'], ['gradient', 'Gradient'], ['dots', 'Dots'], ['hearts', 'Hearts'], ['none', 'App background']],
+  msgBubble: [['tail', 'With tail'], ['round', 'Round'], ['square', 'Square']],
+  msgFont: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']],
+};
+export const designAttrs = () => `data-mt="${esc(S.settings.msgTheme || 'whatsapp')}" data-mw="${esc(S.settings.msgWallpaper || 'doodle')}" data-mb="${esc(S.settings.msgBubble || 'tail')}" data-mf="${esc(S.settings.msgFont || 'normal')}"`;
+function designSheet() {
+  closeSheet(true);
+  const s = S.settings;
+  const seg = (key, label) => `<div class="section-title">${esc(label)}</div><div class="lm-opts">${DESIGN[key].map(([v, l]) => `<button class="lm-opt-b ${(s[key] || DESIGN[key][0][0]) === v ? 'on' : ''}" data-act="lm-design-set" data-k="${key}" data-v="${v}"><i class="sw-${key}-${v}"></i><span>${esc(t(l))}</span></button>`).join('')}</div>`;
+  openSheet(() => `<h2 class="sheet-title">${icon('palette')}${esc(t('Chat design'))}</h2>
+    <div class="lm-preview" ${designAttrs()}><div class="lm-pv-wall"><div class="msg them first"><div class="bubble"><span class="txt">${esc(t('Hey! Did you do the homework?'))}</span><small>08:40</small></div></div><div class="msg me first"><div class="bubble"><span class="txt">${esc(t('Yes, page 42 📐'))}</span><small>08:41<i class="ticks read">${icon('check', 'mini')}${icon('check', 'mini')}</i></small></div></div></div></div>
+    ${seg('msgTheme', t('Colors'))}${seg('msgWallpaper', t('Wallpaper'))}${seg('msgBubble', t('Bubbles'))}${seg('msgFont', t('Text size'))}
+    <div class="card"><button class="row toggle-row" data-act="lm-enter"><span class="row-text"><b>${esc(t('Enter sends the message'))}</b><small>${esc(t('On a keyboard; Shift+Enter makes a new line'))}</small></span><span class="switch ${s.msgEnter !== false ? 'on' : ''}"><i></i></span></button></div>`, { full: true });
+}
+function setDesign(k, v) {
+  S.settings[k] = v;
+  import('./core.js').then((m) => { m.store.saveSettings(S.settings); rerenderSheet(); if (['msgs', 'msg-room'].includes(S.view)) { render(); if (S.view === 'msg-room') setTimeout(() => paintMsgs(true), 0); } });
+}
+const EMOJI = '😀 😂 🥲 😊 😍 🥰 😘 😎 🤓 🤔 🙄 😴 😭 😡 🤯 🥳 😇 🤗 🤫 😬 👍 👎 👏 🙏 💪 👋 🤝 ✌️ 🤞 👀 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 🔥 ✨ 🎉 🎂 🎁 📚 📐 🧪 🎨 ⚽ 🎵 ☕ 🍕 ✅ ❌ ⏰ 📅 💯'.split(' ');
+function emojiSheet() {
+  openSheet(() => `<div class="lm-emoji">${EMOJI.map((e) => `<button data-act="lm-emoji-put" data-e="${e}">${e}</button>`).join('')}</div>`);
+}
 function infoSheet() {
   const c = conv();
   if (!c) return;
@@ -394,10 +439,13 @@ function infoSheet() {
     <div class="card">
       <button class="row toggle-row" data-act="lm-set" data-k="muted"><span class="row-text"><b>${esc(t('Mute'))}</b></span><span class="switch ${c.me?.muted ? 'on' : ''}"><i></i></span></button>
       <button class="row toggle-row" data-act="lm-set" data-k="pinned"><span class="row-text"><b>${esc(t('Pin to the top'))}</b></span><span class="switch ${c.me?.pinned ? 'on' : ''}"><i></i></span></button>
+      <button class="row toggle-row" data-act="lm-set" data-k="archived"><span class="row-text"><b>${esc(t('Archive'))}</b><small>${esc(t('Hidden from the chat list until a new message comes'))}</small></span><span class="switch ${c.me?.archived ? 'on' : ''}"><i></i></span></button>
+      <button class="row" data-act="lm-design"><span class="row-ic">${icon('palette')}</span><span class="row-text"><b>${esc(t('Chat design'))}</b><small>${esc(t('Wallpaper, bubbles, colors, text size'))}</small></span>${icon('chevron-right', 'row-chev')}</button>
       ${c.kind === 'group' && admin ? `<button class="row" data-act="lm-rename"><span class="row-ic">${icon('pencil')}</span><span class="row-text"><b>${esc(t('Rename group'))}</b></span></button>
         <button class="row" data-act="lm-desc"><span class="row-ic">${icon('info')}</span><span class="row-text"><b>${esc(t('Description'))}</b></span></button>
         <button class="row" data-act="lm-add"><span class="row-ic">${icon('user-plus')}</span><span class="row-text"><b>${esc(t('Add people'))}</b></span></button>` : ''}
     </div>
+    ${mediaHtml(c)}
     <div class="section-title">${icon('users')}${esc(t('Members'))} · ${c.members.length}</div>
     <div class="card">${c.members.map((m) => `<div class="row">${avatar(m.name, m.color, m.online, 'small')}<span class="row-text"><b>${esc(m.name)}${m.id === myId() ? ` (${esc(t('You'))})` : ''}</b><small>@${esc(m.username)}${m.status ? ` · ${esc(m.status)}` : ''}</small></span>${m.role !== 'member' ? `<em class="tag">${esc(m.role === 'owner' ? t('Owner') : t('Admin'))}</em>` : ''}
       ${m.id !== myId() ? `<button class="icon-btn" data-act="lm-dm" data-u="${esc(m.username)}" aria-label="${esc(t('Message'))}">${icon('message-square')}</button>` : ''}
@@ -598,6 +646,11 @@ export function msgAction(act, d, el) {
     },
     'lm-voice': voiceStart, 'lm-voice-cancel': () => voiceStop(false), 'lm-voice-send': () => voiceStop(true),
     'lm-info': infoSheet,
+    'lm-filter': () => { M.filter = d.f; render(); },
+    'lm-design': designSheet, 'lm-design-set': () => setDesign(d.k, d.v),
+    'lm-enter': () => setDesign('msgEnter', S.settings.msgEnter === false),
+    'lm-emoji': emojiSheet,
+    'lm-emoji-put': () => { const el2 = $('#lm-input'); if (el2) { const p = el2.selectionStart ?? el2.value.length; el2.value = el2.value.slice(0, p) + d.e + el2.value.slice(p); } closeSheet(true); el2?.focus(); },
     'lm-set': async () => { const c = conv(); try { const j = await api(`/api/convs/${c.id}/settings`, { method: 'POST', body: { [d.k]: !c.me[d.k] } }); M.convs = M.convs.map((x) => (x.id === j.conv.id ? j.conv : x)); rerenderSheet(); } catch (e) { toast(t(e.message), 'err'); } },
     'lm-rename': async () => { const v = await uiPrompt(t('Group name'), conv().name); if (v) convPatch({ name: v }); },
     'lm-desc': async () => { const v = await uiPrompt(t('Description'), conv().description || '', { multiline: true }); if (v != null) convPatch({ description: v }); },

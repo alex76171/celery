@@ -1,4 +1,4 @@
 {
-  "serverUrl": "http://100.86.34.127:8787",
+  "serverUrl": "https://latinas-carter-sleeping-indicating.trycloudflare.com",
   "_help": "Address of the one Lessn server, built into the Android app, the Windows app and the web app (users can't change it). Applied automatically by every build: npm run apk (lessn-app), npm run dist (lessn-desktop), node build.mjs (lessn-web). Override for one build with the environment variable LESSN_SERVER."
 }

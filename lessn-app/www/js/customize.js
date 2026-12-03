@@ -43,7 +43,7 @@ export function menuLayout() {
 
 // ------------------------------------------------------------ .gui files
 const LOOK_KEYS = ['theme', 'accent', 'font', 'radius', 'fontScale', 'density', 'colorMode', 'animations', 'iconAnim', 'bgStyle', 'cardStyle', 'headerSize', 'navStyle', 'navLabels', 'menuStyle', 'appTitle',
-  'mergeDoubles', 'hideCancelled', 'showRoom', 'showTeacher', 'showBreaks', 'showPeriodNumbers', 'showNowLine', 'showCountdown', 'subjectShortInGrid', 'subjectLongNames'];
+  'mergeDoubles', 'hideCancelled', 'showRoom', 'showTeacher', 'showBreaks', 'showPeriodNumbers', 'showNowLine', 'showCountdown', 'subjectShortInGrid', 'subjectLongNames', 'msgTheme', 'msgWallpaper', 'msgBubble', 'msgFont'];
 export function makeGui(kind = 'gui', name = 'My design') {
   const s = S.settings;
   const theme = kind === 'layout' ? {} : Object.fromEntries(LOOK_KEYS.filter((k) => k in s).map((k) => [k, s[k]]));

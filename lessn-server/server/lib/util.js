@@ -116,7 +116,9 @@ const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000
 const int = (v, min, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const token = (n = 32) => crypto.randomBytes(n).toString('base64url');
-const clientIp = (req) => (process.env.LESSN_TRUST_PROXY === '1' ? req.headers['x-forwarded-for']?.split(',')[0].trim() : '') || req.socket.remoteAddress || '?';
+/** Requests that come through a tunnel/proxy on this machine (cloudflared, Caddy…) carry the real address in a header. */
+const viaLocalProxy = (req) => process.env.LESSN_TRUST_PROXY === '1' || /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress || '');
+const clientIp = (req) => (viaLocalProxy(req) ? String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '') || req.socket.remoteAddress || '?';
 
 // ------------------------------------------------------------ rate limits
 const buckets = new Map();
@@ -147,4 +149,4 @@ function cmpVersion(a, b) {
   return 0;
 }
 
-module.exports = { P, DESIGN_KINDS, L, ensureDir, readJson, writeJson, safeName, inside, HttpError, MIME, mimeOf, CORS, send, readBody, readJsonBody, sendFile, str, int, sha, token, clientIp, limit, hashSecret, checkSecret, cmpVersion };
+module.exports = { viaLocalProxy, P, DESIGN_KINDS, L, ensureDir, readJson, writeJson, safeName, inside, HttpError, MIME, mimeOf, CORS, send, readBody, readJsonBody, sendFile, str, int, sha, token, clientIp, limit, hashSecret, checkSecret, cmpVersion };

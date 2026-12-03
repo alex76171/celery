@@ -12,7 +12,9 @@ The online part of Lessn, one server for everyone (not one per class). It provid
   - **calls, video calls and group meetings**, with screen sharing on PC
 - **Design gallery** where people publish and download themes, layouts and complete GUIs (`.gui`).
 - **App updates.** The apps check for a newer version, show a popup, and **Update** downloads and installs it.
-- A **website** with downloads, the **web app**, and a **secure admin panel**.
+- A **website** with features, downloads (always the newest release), the release history, the design gallery, privacy info and an FAQ.
+- **Accounts on the website** (`/account`): create an account with your school and WebUntis login (the WebUntis password is only used once to confirm the class and never stored), sign in, edit the profile, see and sign out devices, change the password, download all your data, delete the account.
+- The **web app** (`/app`) and a **secure admin panel** (`/admin`). In the admin panel you can also create accounts yourself (for teachers, guests or testing).
 
 No packages are needed: **Node.js 22.13 or newer** is enough.
 
@@ -54,19 +56,19 @@ node server/server.js          (or: npm start · Windows: start-windows.bat · M
 
 On the **first start** the log shows the **admin code** (it's also in `server/config/ADMIN-CODE.txt`; delete that file after saving the code). Then open:
 
-- `http://localhost:8787/` for the website
-- `http://localhost:8787/app` for the web app
-- `http://localhost:8787/admin` for the admin panel
+- `http://localhost:8788/` for the website
+- `http://localhost:8788/app` for the web app
+- `http://localhost:8788/admin` for the admin panel
 
-Settings come from environment variables: `PORT` (default 8787), `LESSN_ROOT` (another root folder), `LESSN_TRUST_PROXY=1` (when it runs behind nginx/Caddy/Cloudflare), `LESSN_LOG_HTTP=1` (log every request).
+Settings come from environment variables: `PORT` (default 8788), `LESSN_ROOT` (another root folder), `LESSN_TRUST_PROXY=1` (when it runs behind nginx/Caddy/Cloudflare), `LESSN_LOG_HTTP=1` (log every request).
 
 ## Put it online (the apps need an https address)
 
 | Where | How |
 |---|---|
-| **VPS / home server with Docker** | `docker build -t lessn .` then `docker run -d --name lessn -p 8787:8787 -v lessn-data:/lessn/data -v lessn-builds:/lessn/builds -v lessn-design:/lessn/public/design -v lessn-config:/lessn/server/config -v lessn-db:/lessn/server/db --restart unless-stopped lessn`, with [Caddy](https://caddyserver.com) in front for https (`lessn.example.org { reverse_proxy localhost:8787 }`) |
+| **VPS / home server with Docker** | `docker build -t lessn .` then `docker run -d --name lessn -p 8788:8788 -v lessn-data:/lessn/data -v lessn-builds:/lessn/builds -v lessn-design:/lessn/public/design -v lessn-config:/lessn/server/config -v lessn-db:/lessn/server/db --restart unless-stopped lessn`, with [Caddy](https://caddyserver.com) in front for https (`lessn.example.org { reverse_proxy localhost:8788 }`) |
 | **Fly.io** | `fly launch --copy-config --no-deploy`, then `fly volumes create lessn_data --size 3`, then `fly deploy` |
-| **Your PC (for testing)** | `node server/server.js` plus `cloudflared tunnel --url http://localhost:8787` (gives a temporary https address) |
+| **Your PC (for testing)** | `node server/server.js` plus `cloudflared tunnel --url http://localhost:8788` (gives a temporary https address) |
 
 Keep a backup of `data/`, `builds/`, `public/design/` and `server/config/` + `server/db/`.
 
@@ -74,7 +76,7 @@ Keep a backup of `data/`, `builds/`, `public/design/` and `server/config/` + `se
 
 There is **one** Lessn server. Its address is built into every app and users can't change it:
 
-1. In the repository root, **`lessn.config.json`** sets `"serverUrl": "http://100.86.34.127:8787"`.
+1. In the repository root, **`lessn.config.json`** sets `"serverUrl": "https://latinas-carter-sleeping-indicating.trycloudflare.com"`.
 2. Every build writes it into the app (`lessn-app/www/js/config.js`):
    - Android: `cd lessn-app && npm run apk`
    - Windows: `cd lessn-desktop && npm run dist`

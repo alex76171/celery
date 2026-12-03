@@ -44,6 +44,9 @@ function check(platform, version) {
 
 function route(req, res, url) {
   const p = url.pathname;
+  if (p === '/api/releases') {
+    return send(res, 200, { android: builds('android').map(({ file, version, size, date, notes, url }) => ({ file, version, size, date, notes, url })), windows: builds('windows').map(({ file, version, size, date, notes, url }) => ({ file, version, size, date, notes, url })) });
+  }
   if (p === '/api/updates') {
     if (!config.get().features.updates) return send(res, 200, { update: false });
     const platform = String(url.searchParams.get('platform') || req.headers['x-lessn-platform'] || '');

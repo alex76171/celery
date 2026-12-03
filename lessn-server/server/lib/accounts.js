@@ -61,11 +61,13 @@ const publicUser = (a) => ({ id: a.id, username: a.username, name: a.name, class
 const me = (a) => ({ ...publicUser(a), schoolNumber: a.school_no, created: a.created, role: a.role, folder: a.folder });
 
 // ------------------------------------------------------------ sign up / sign in
-async function register(req, res) {
+async function register(req, res, web = false) {
   const cfg = config.get();
   if (!cfg.features.accounts || !cfg.registration) throw new HttpError(403, 'New accounts are closed on this server.');
   limit(`reg:${clientIp(req)}`, 5, 3600000, 'Too many new accounts from your network. Try later.');
   const j = await readJsonBody(req);
+  // website: sign in to WebUntis here (the password is not kept), the app sends a token instead
+  if (web) { const w = j.webuntis || {}; j.untis = await untis.loginForSignup({ server: w.server, school: w.school, user: w.user, password: w.password }); j.device = 'Website'; }
   const username = str(j.username, 24);
   if (!USERNAME.test(username)) throw new HttpError(400, 'Username: 3–24 letters, digits, dot or underscore.');
   if (String(j.password || '').length < 8) throw new HttpError(400, 'The password needs at least 8 characters.');
@@ -189,6 +191,8 @@ async function classRoute(req, res, url, acc) {
 async function route(req, res, url) {
   const p = url.pathname;
   if (p === '/api/account/register' && req.method === 'POST') return register(req, res);
+  if (p === '/api/account/register-web' && req.method === 'POST') return register(req, res, true);
+  if (p === '/api/schools' && req.method === 'GET') { limit(`schools:${clientIp(req)}`, 60, 600000); const q = str(url.searchParams.get('q'), 60); return send(res, 200, { schools: q.length < 3 ? [] : await untis.searchSchools(q) }); }
   if (p === '/api/account/login' && req.method === 'POST') return login(req, res);
   if (p === '/api/account/available' && req.method === 'GET') {
     const u = str(url.searchParams.get('username'), 24);
@@ -254,6 +258,12 @@ async function route(req, res, url) {
     deleteAccount(acc);
     return send(res, 200, { ok: true });
   }
+  if (p === '/api/account/export' && req.method === 'GET') {
+    // everything stored for this account (secrets stay encrypted)
+    const st = syncState(acc); const dir = path.join(absFolder(acc), 'sync');
+    const data = Object.fromEntries(Object.keys(st.keys).map((k) => [k, readJson(path.join(dir, `${k}.json`), null)]));
+    return send(res, 200, { exported: new Date().toISOString(), profile: me(acc), data }, { 'Content-Disposition': `attachment; filename="lessn-${acc.username}.json"` });
+  }
   if (p === '/api/sync' && req.method === 'POST') return sync(req, res, acc);
   if (p.startsWith('/api/class')) return classRoute(req, res, url, acc);
   if (p === '/api/users' && req.method === 'GET') {
@@ -274,4 +284,24 @@ function deleteAccount(acc) {
   L.warn('account', `account ${acc.username} deleted (folder ${acc.folder})`);
 }
 
-module.exports = { route, authFrom, publicUser, me, hooks, absFolder, deleteAccount, writeProfile, syncState };
+/** Admin: make an account without WebUntis (e.g. for teachers or testing). */
+function createByAdmin(j) {
+  const username = str(j.username, 24);
+  if (!USERNAME.test(username)) throw new HttpError(400, 'Username: 3–24 letters, digits, dot or underscore.');
+  if (String(j.password || '').length < 8) throw new HttpError(400, 'The password needs at least 8 characters.');
+  if (one('SELECT 1 FROM accounts WHERE username = ?', username)) throw new HttpError(409, 'This username is taken.');
+  const name = str(j.name, 60) || username;
+  const schoolNo = str(j.schoolNo, 80).toLowerCase() || 'school';
+  const className = str(j.className, 30) || 'no-class';
+  const now = Date.now();
+  const folder = makeFolder(schoolNo, className, name);
+  const r = run(`INSERT INTO accounts (username, pass, name, school_no, school_name, class_name, folder, role, created, last_seen)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, username, hashSecret(j.password), name, schoolNo, str(j.schoolName, 120), className, folder, j.role === 'moderator' ? 'moderator' : 'user', now, now);
+  const acc = one('SELECT * FROM accounts WHERE id = ?', Number(r.lastInsertRowid));
+  writeProfile(acc);
+  for (const fn of hooks.onAccount) fn(acc);
+  L.ok('account', `admin created ${username} → ${folder}`);
+  return acc;
+}
+
+module.exports = { createByAdmin, route, authFrom, publicUser, me, hooks, absFolder, deleteAccount, writeProfile, syncState };

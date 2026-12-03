@@ -6,7 +6,7 @@ primary_region = "fra"
 [build]
 
 [env]
-  PORT = "8787"
+  PORT = "8788"
   LESSN_ROOT = "/data/lessn"
   LESSN_TRUST_PROXY = "1"
 
@@ -15,7 +15,7 @@ primary_region = "fra"
   destination = "/data"
 
 [http_service]
-  internal_port = 8787
+  internal_port = 8788
   force_https = true
   auto_stop_machines = "off"
   min_machines_running = 1

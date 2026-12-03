@@ -40,4 +40,40 @@ async function verify({ server, school, token, name }) {
   };
 }
 
-module.exports = { verify, cleanHost };
+/** WebUntis school directory (for the website's sign-up). */
+async function searchSchools(q) {
+  const r = await fetch('https://mobile.webuntis.com/ms/schoolquery2', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: String(Date.now()), method: 'searchSchool', params: [{ search: String(q).slice(0, 60) }], jsonrpc: '2.0' }), signal: AbortSignal.timeout(10000) });
+  const j = await r.json();
+  if (j.error) throw new HttpError(400, j.error.code === -6003 ? 'Too many results. Type a bit more.' : (j.error.message || 'Search failed'));
+  return (j.result?.schools || []).slice(0, 30).map((s) => {
+    let host = ''; try { host = new URL(/^https?:/.test(s.serverUrl || '') ? s.serverUrl : `https://${s.serverUrl || s.server}`).hostname; } catch { /* keep empty */ }
+    return { name: s.displayName, address: s.address, school: s.loginName, server: host };
+  });
+}
+/**
+ * Website sign-up: signs in to WebUntis on the server (the password is used once and never stored),
+ * returns the same info the app sends (class + short-lived token).
+ */
+async function loginForSignup({ server, school, user, password }) {
+  const host = cleanHost(server);
+  if (!hostAllowed(host)) throw new HttpError(400, 'This WebUntis server is not allowed on this Lessn server.');
+  const base = `https://${host}/WebUntis`;
+  const rpc = async (method, params, cookie) => {
+    const r = await fetch(`${base}/jsonrpc.do?school=${encodeURIComponent(school)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify({ id: String(Date.now()), method, params, jsonrpc: '2.0' }), signal: AbortSignal.timeout(12000) });
+    const j = await r.json().catch(() => ({}));
+    if (j.error) throw new HttpError(401, j.error.code === -8504 ? 'Wrong WebUntis username or password.' : (j.error.message || 'WebUntis error'));
+    return j.result;
+  };
+  let a;
+  try { a = await rpc('authenticate', { user: String(user), password: String(password), client: 'Lessn' }); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(502, 'Could not reach WebUntis. Try again later.'); }
+  const cookie = `JSESSIONID=${a.sessionId}; schoolname="_${Buffer.from(school).toString('base64')}"`;
+  let klasseName = '';
+  try { const list = await rpc('getKlassen', {}, cookie); klasseName = (list || []).find((k) => k.id === a.klasseId)?.name || ''; } catch { /* not allowed for some roles */ }
+  let token = '';
+  try { token = (await (await fetch(`${base}/api/token/new`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(10000) })).text()).trim(); } catch { /* none */ }
+  rpc('logout', {}, cookie).catch(() => {});
+  if (!a.klasseId || !klasseName) throw new HttpError(400, 'WebUntis did not tell your class. Create the account in the Lessn app instead.');
+  return { server: host, school, klasseId: a.klasseId, klasseName, token, name: String(user) };
+}
+
+module.exports = { verify, cleanHost, searchSchools, loginForSignup };

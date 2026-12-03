@@ -6,7 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { P, L, HttpError, send, sendFile, readBody, readJsonBody, inside, str, int, token, sha, clientIp, limit, checkSecret, hashSecret, readJson, safeName } = require('./util');
+const { viaLocalProxy, P, L, HttpError, send, sendFile, readBody, readJsonBody, inside, str, int, token, sha, clientIp, limit, checkSecret, hashSecret, readJson, safeName } = require('./util');
 const { one, all, run } = require('./db');
 const config = require('./config');
 const A = require('./accounts');
@@ -19,7 +19,7 @@ const TTL = 8 * 3600000;
 const started = Date.now();
 const fails = new Map(); // ip -> count (lockout grows)
 
-function isHttps(req) { return req.socket.encrypted || (process.env.LESSN_TRUST_PROXY === '1' && req.headers['x-forwarded-proto'] === 'https'); }
+function isHttps(req) { return req.socket.encrypted || (viaLocalProxy(req) && req.headers['x-forwarded-proto'] === 'https'); }
 function adminFrom(req) {
   const m = /(?:^|;\s*)lessn_admin=([\w-]{20,})/.exec(req.headers.cookie || '');
   const s = m && sessions.get(sha(m[1]));
@@ -135,6 +135,11 @@ async function route(req, res, url) {
     const rows = all(`SELECT * FROM accounts ${where} ORDER BY school_no, class_name, name LIMIT 100 OFFSET ?`, ...args, page * 100);
     const total = one(`SELECT COUNT(*) AS n FROM accounts ${where}`, ...args).n;
     return send(res, 200, { total, accounts: rows.map((a) => ({ ...A.me(a), banned: !!a.banned, lastSeen: a.last_seen, lastIp: a.last_ip, online: M.online(a.id) })) });
+  }
+  if (p === '/admin/api/accounts' && req.method === 'POST') {
+    const a = A.createByAdmin(await readJsonBody(req));
+    act(`created account ${a.username}`);
+    return send(res, 200, { account: A.me(a) });
   }
   let m = /^\/admin\/api\/accounts\/(\d+)(\/[a-z]+)?$/.exec(p);
   if (m) {

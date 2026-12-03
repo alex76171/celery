@@ -95,7 +95,7 @@ function createWindow(show = true) {
     show: false, title: 'Lessn', icon: paths.icon, backgroundColor: dark ? '#0f1015' : '#f4f5f8',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     titleBarOverlay: process.platform === 'win32' || process.platform === 'linux' ? { color: dark ? '#0f1015' : '#f4f5f8', symbolColor: dark ? '#e8e9ee' : '#1b1c22', height: 40 } : undefined,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, spellcheck: true, backgroundThrottling: false, allowRunningInsecureContent: true }, // the Lessn server runs on plain http
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, spellcheck: true, backgroundThrottling: false },
   });
   win.removeMenu();
   win.loadURL('app://lessn/index.html');
