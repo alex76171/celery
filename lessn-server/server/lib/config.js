@@ -8,7 +8,7 @@ const { P, L, readJson, writeJson, ensureDir, hashSecret } = require('./util');
 
 const DEFAULTS = {
   name: 'Lessn',
-  publicUrl: 'https://latinas-carter-sleeping-indicating.trycloudflare.com', // the address everyone uses
+  publicUrl: 'https://debian.tailc38929.ts.net', // the address everyone uses
   motd: '',                   // message shown in every app (announcement)
   registration: true,         // new Lessn accounts allowed
   verifyUntis: true,          // accounts are checked with the school's WebUntis (recommended)

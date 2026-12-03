@@ -69,7 +69,29 @@ Settings come from environment variables: `PORT` (default 8788), `LESSN_ROOT` (a
 |---|---|
 | **VPS / home server with Docker** | `docker build -t lessn .` then `docker run -d --name lessn -p 8788:8788 -v lessn-data:/lessn/data -v lessn-builds:/lessn/builds -v lessn-design:/lessn/public/design -v lessn-config:/lessn/server/config -v lessn-db:/lessn/server/db --restart unless-stopped lessn`, with [Caddy](https://caddyserver.com) in front for https (`lessn.example.org { reverse_proxy localhost:8788 }`) |
 | **Fly.io** | `fly launch --copy-config --no-deploy`, then `fly volumes create lessn_data --size 3`, then `fly deploy` |
+| **Home server with Tailscale (used now)** | Run it as a service (below), then `sudo tailscale funnel --bg 8788`. This gives a fixed https address (`https://debian.tailc38929.ts.net`) that stays the same after restarts |
 | **Your PC (for testing)** | `node server/server.js` plus `cloudflared tunnel --url http://localhost:8788` (gives a temporary https address) |
+
+**Run it as a service on Linux** (keeps running after closing SSH, after crashes and after reboots): create `/etc/systemd/system/lessn.service`:
+
+```
+[Unit]
+Description=Lessn Server
+After=network-online.target
+
+[Service]
+WorkingDirectory=/home/server/Documents/LessnServer/Lessn/lessn-server
+ExecStart=/usr/bin/node server/server.js
+Environment=PORT=8788
+Environment=LESSN_TRUST_PROXY=1
+Restart=always
+User=server
+
+[Install]
+WantedBy=multi-user.target
+```
+
+then `sudo systemctl daemon-reload && sudo systemctl enable --now lessn`. Log: `journalctl -u lessn -f`.
 
 Keep a backup of `data/`, `builds/`, `public/design/` and `server/config/` + `server/db/`.
 
@@ -77,7 +99,7 @@ Keep a backup of `data/`, `builds/`, `public/design/` and `server/config/` + `se
 
 There is **one** Lessn server. Its address is built into every app and users can't change it:
 
-1. In the repository root, **`lessn.config.json`** sets `"serverUrl": "https://latinas-carter-sleeping-indicating.trycloudflare.com"`.
+1. In the repository root, **`lessn.config.json`** sets `"serverUrl": "https://debian.tailc38929.ts.net"`.
 2. Every build writes it into the app (`lessn-app/www/js/config.js`):
    - Android: `cd lessn-app && npm run apk`
    - Windows: `cd lessn-desktop && npm run dist`
