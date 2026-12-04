@@ -273,7 +273,8 @@ async function route(req, res, url) {
     if (sub === '/call' && req.method === 'POST') return callRoute(req, res, acc, convId);
     if (sub === '/messages' && req.method === 'GET') {
       const before = int(url.searchParams.get('before'), 1, 1e15) || 1e15;
-      const after = int(url.searchParams.get('after'), 0, 1e15);
+      // no "after" means the newest page (int(null) would be 0 and return the oldest messages)
+      const after = url.searchParams.has('after') ? int(url.searchParams.get('after'), 0, 1e15) : null;
       const q = str(url.searchParams.get('q'), 80);
       const rows = after != null ? all('SELECT * FROM messages WHERE conv_id = ? AND id > ? ORDER BY id LIMIT 200', convId, after)
         : q ? all("SELECT * FROM messages WHERE conv_id = ? AND deleted = 0 AND text LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 50", convId, `%${q.replace(/[\\%_]/g, '\\$&')}%`)
@@ -401,4 +402,4 @@ async function route(req, res, url) {
   throw new HttpError(404, 'Not found');
 }
 
-module.exports = { route, broadcast, online, streams, calls, ensureClassConv };
+module.exports = { route, broadcast, push, online, streams, calls, ensureClassConv };

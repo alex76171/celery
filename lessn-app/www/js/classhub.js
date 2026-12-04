@@ -1,7 +1,7 @@
 // Class sharing: homework and tests that classmates add show up for everyone in the class, with who added them.
 // Runs on the Lessn server with your Lessn account (the server keeps data/<school>/<class>/class.json).
-import { S, t, esc, icon, toast, openSheet, closeSheet, rerenderSheet, toggle, subjLabel, toUntisDate, emptyState } from './core.js';
-import { api, signedIn, has, whyNot, account, openAccount } from './srv.js';
+import { S, t, esc, icon, toast, openSheet, closeSheet, rerenderSheet, toggle, subjLabel, toUntisDate, fromUntisDate, fmt, emptyState } from './core.js';
+import { api, signedIn, has, whyNot, account, openAccount, onLive } from './srv.js';
 
 const CACHE = 'lessn:classItems';   // device-only: { seq, items: { id: item }, cls, user }
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
@@ -32,8 +32,10 @@ export async function syncClass(quiet = true) {
     H.lastSync = Date.now();
     if (fresh.length) {
       const f = fresh[0];
-      toast(fresh.length === 1 ? t('{name} added {what}', { name: f.by, what: `${subjLabel(f.subject) || ''} ${f.kind === 'exam' ? t('Test') : t('Homework')}`.trim() }) : t('{n} new entries from your class', { n: fresh.length }));
+      const when = f.due ? ` · ${fmt(fromUntisDate(f.due), { weekday: 'short', day: 'numeric', month: 'short' })}` : '';
+      toast(fresh.length === 1 ? `${t('{name} added {what}', { name: f.by, what: `${subjLabel(f.subject) || ''} ${f.kind === 'exam' ? t('Test') : t('Homework')}`.trim() })}${when}` : t('{n} new entries from your class', { n: fresh.length }));
     }
+    retryShares();
     if (fresh.length || (j.items || []).length) rerender();
     api('/api/class').then((cls) => { const cc = cache(); cc.cls = cls; write(CACHE, cc); }).catch(() => {});
   } catch (e) { if (!quiet) toast(t(e.message), 'err'); } finally { H.syncing = false; }
@@ -43,6 +45,8 @@ export function startClassSync() {
   if (started) return;
   started = true;
   setTimeout(() => syncClass(), 3000);
+  // a classmate shared something: get it right away
+  onLive((ev) => { if (ev.type === 'class-item' && ev.byUser !== me()) syncClass(); if (ev.type === 'reconnect') syncClass(); });
   setInterval(() => { if (!document.hidden) syncClass(); }, 5 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - H.lastSync > 60000) syncClass(); });
 }
@@ -81,12 +85,13 @@ export async function shareHomework(localId, { quiet = false } = {}) {
   const list = read('lessn:myhw', []);
   const h = list.find((x) => x.id === localId);
   if (!h || h.cid || !inClass()) return;
+  write('lessn:myhw', read('lessn:myhw', []).map((x) => (x.id === localId ? { ...x, wantShare: true } : x)));
   try {
     const cid = await push('homework', h);
-    write('lessn:myhw', read('lessn:myhw', []).map((x) => (x.id === localId ? { ...x, cid } : x)));
+    write('lessn:myhw', read('lessn:myhw', []).map((x) => (x.id === localId ? { ...x, cid, wantShare: undefined } : x)));
     if (!quiet) toast(t('Shared with {c}', { c: classConf().cls?.name || t('your class') }));
     rerender();
-  } catch (e) { if (!quiet) toast(t(e.message), 'err'); }
+  } catch (e) { toast(`${t('Not shared yet')}: ${t(e.message)}. ${t('Lessn tries again by itself.')}`, 'err'); }
 }
 export async function unshareHomework(localId) {
   const h = read('lessn:myhw', []).find((x) => x.id === localId);
@@ -102,12 +107,13 @@ export async function shareEvent(evId, { quiet = false } = {}) {
   const e = evs.find((x) => x.id === evId);
   if (!e || e.cid || !inClass()) return;
   const hm = (s) => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  write('lessn:events', read('lessn:events', []).map((x) => (x.id === evId ? { ...x, wantShare: true } : x)));
   try {
     const cid = await push('exam', { subject: e.subject, name: e.title, text: e.notes || '', date: e.date, start: hm(e.start), end: hm(e.end), type: e.type });
-    write('lessn:events', read('lessn:events', []).map((x) => (x.id === evId ? { ...x, cid } : x)));
-    if (!quiet) toast(t('Shared with {c}', { c: classConf().cls?.name || t('your class') }));
+    write('lessn:events', read('lessn:events', []).map((x) => (x.id === evId ? { ...x, cid, wantShare: undefined } : x)));
+    toast(t('Shared with {c}', { c: classConf().cls?.name || t('your class') }));
     rerender();
-  } catch (e2) { if (!quiet) toast(t(e2.message), 'err'); }
+  } catch (e2) { toast(`${t('Not shared yet')}: ${t(e2.message)}. ${t('Lessn tries again by itself.')}`, 'err'); }
 }
 /** My shared test was edited: update it for the class too. */
 export async function updateSharedEvent(evId) {
@@ -118,6 +124,16 @@ export async function updateSharedEvent(evId) {
     const j = await call(`/api/items/${e.cid}`, { method: 'PATCH', body: { subject: e.subject || '', title: e.title, text: e.notes || '', due: e.date, start: hm(e.start), end: hm(e.end), type: e.type } });
     const ca = cache(); ca.items[j.id] = j; write(CACHE, ca);
   } catch { /* offline: stays as it was for the class */ }
+}
+/** Shares that failed (offline) are tried again with the next sync. */
+let retrying = false;
+async function retryShares() {
+  if (retrying || !inClass()) return;
+  retrying = true;
+  try {
+    for (const h of read('lessn:myhw', [])) if (h.wantShare && !h.cid) await shareHomework(h.id, { quiet: true });
+    for (const e of read('lessn:events', [])) if (e.wantShare && !e.cid) await shareEvent(e.id, { quiet: true });
+  } finally { retrying = false; }
 }
 /** Called after I add homework or a test: shares it when "share automatically" is on. */
 export function afterAddHomework(localId, share) { if (share ?? autoShare()) shareHomework(localId, { quiet: true }); }

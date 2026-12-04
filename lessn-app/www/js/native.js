@@ -49,6 +49,8 @@ export const native = {
   installUpdate: (opts) => call('installUpdate', opts),
   oauthListen: (opts) => call('oauthListen', opts),
   takeLaunch: () => call('takeLaunch').catch(() => ({})),
+  setWidgetData: (json) => call('setWidgetData', { json }).catch(() => null),
+  pinWidget: (kind) => call('pinWidget', { kind }),
   takeRecordings: () => call('takeRecordings').catch(() => ({ items: [] })),
   takeCheckins: () => call('takeCheckins').catch(() => ({ log: {} })),
   armRecording: (opts) => call('armRecording', opts),

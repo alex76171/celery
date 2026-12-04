@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_today_name">Heute</string>
+    <string name="widget_today_desc">Deine Stunden für den Rest des Tages (oder den nächsten Schultag), mit Räumen und Änderungen.</string>
+    <string name="widget_next_name">Nächste Stunde</string>
+    <string name="widget_next_desc">Die Stunde jetzt oder die nächste, groß, mit der Restzeit.</string>
+    <string name="widget_hw_name">Hausaufgaben</string>
+    <string name="widget_hw_desc">Offene Hausaufgaben mit Fälligkeit und dein nächster Test.</string>
+    <string name="widget_open_app">Öffne Lessn einmal, um deinen Stundenplan zu laden.</string>
+</resources>

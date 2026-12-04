@@ -255,58 +255,145 @@ export async function saveIServSetup() {
   }
 }
 
-/** Runs the setup pop-ups once after the first login. */
+/** Runs the setup once after the first login: the wizard, then the AI helper, IServ and the final page. */
 export function maybeRunSetup() {
   if (S.settings.onboarded) return;
   S.settings.onboarded = true;
   store.saveSettings(S.settings);
-  setTimeout(() => openWizard(() => setTimeout(() => openAISetup(() => setTimeout(() => { if (!store.iserv()) openIServSetup(() => setTimeout(pcStep, 350)); else pcStep(); }, 350)), 350)), 900);
+  setTimeout(() => openWizard(() => setTimeout(() => openAISetup(() => setTimeout(() => { if (!store.iserv()) openIServSetup(() => setTimeout(finalStep, 350)); else finalStep(); }, 350)), 350)), 900);
 }
 
-// ---------------------------------------------------------------- setup wizard: look, tabs, notifications
-const WZ = { step: 0, next: null };
-const QUICK_THEMES = [['auto', 'Auto', '#f4f5f8', '#15161e'], ['material-light', 'Material', '#f6f7fa', '#4f6bff'], ['material-dark', 'Material Dark', '#0f1015', '#4f6bff'], ['glass-light', 'Liquid Glass', '#e9eefc', '#7aa2ff'], ['glass-dark', 'Glass Dark', '#141726', '#8ea6ff'],
-  ['oneui-light', 'One UI', '#f4f4f6', '#3e91ff'], ['ios-light', 'iOS', '#f2f2f7', '#007aff'], ['windows-light', 'Windows 11', '#f3f3f3', '#0067c0'], ['windows-dark', 'Windows Dark', '#202020', '#4cc2ff'], ['amoled', 'Black', '#000', '#4f6bff'], ['sunset', 'Sunset', '#fff4ec', '#f97316'],
+// ---------------------------------------------------------------- setup wizard: welcome, account, look, tabs, widgets, notifications
+const WZ = { step: 0, next: null, acc: { mode: 'signup', busy: false, error: '', user: '' } };
+const QUICK_THEMES = [['auto', 'Auto', '#f4f5f8', '#15161e'], ['material-light', 'Material', '#f6f7fa', '#6d4aff'], ['material-dark', 'Material Dark', '#0f1015', '#9d86ff'], ['glass-light', 'Liquid Glass', '#e9eefc', '#7aa2ff'], ['glass-dark', 'Glass Dark', '#141726', '#8ea6ff'],
+  ['oneui-light', 'One UI', '#f4f4f6', '#3e91ff'], ['ios-light', 'iOS', '#f2f2f7', '#007aff'], ['windows-light', 'Windows 11', '#f3f3f3', '#0067c0'], ['windows-dark', 'Windows Dark', '#202020', '#4cc2ff'], ['amoled', 'Black', '#000', '#6d4aff'], ['sunset', 'Sunset', '#fff4ec', '#f97316'],
   ['ocean', 'Ocean', '#06182a', '#38bdf8'], ['forest', 'Forest', '#0f1a14', '#4ade80'], ['mocha', 'Mocha', '#1e1e2e', '#cba6f7'], ['nord', 'Nord', '#2e3440', '#88c0d0'], ['lavender', 'Lavender', '#f5f2ff', '#8e4ec6'], ['neon', 'Neon', '#0b0614', '#e879f9']];
-const ACCENTS = ['#4f6bff', '#0090ff', '#12a594', '#30a46c', '#f59e0b', '#f76b15', '#e5484d', '#d6409f', '#8e4ec6', '#6e56cf'];
-export function openWizard(next) {
+const ACCENTS = ['#6d4aff', '#ff3d7f', '#4f6bff', '#0090ff', '#12a594', '#30a46c', '#f59e0b', '#f76b15', '#e5484d', '#8e4ec6'];
+/** The steps this device shows (no account step when the Lessn server is not reachable). */
+async function srvMod() { return import('./srv.js'); }
+let SRV = null;
+const steps = () => ['welcome', ...(SRV && SRV.srvOn() && SRV.has('accounts') ? ['account'] : []), 'look', 'tabs', 'widgets', 'notify'];
+export async function openWizard(next) {
+  SRV = await srvMod().catch(() => null);
+  try { await SRV?.checkServer?.(true); } catch { /* offline */ }
   WZ.step = 0; WZ.next = next;
   openSheet(wizardHtml, { full: true, onClose: () => { const n = WZ.next; WZ.next = null; n?.(); } });
 }
+const firstName = () => { try { return (SRV?.account()?.me?.name || S.account?.displayName || '').split(/\s+/)[0]; } catch { return ''; } };
 function wizardHtml() {
   const s = S.settings;
-  const dots = `<div class="wz-dots">${[0, 1, 2].map((i) => `<i class="${i === WZ.step ? 'on' : i < WZ.step ? 'done' : ''}"></i>`).join('')}</div>`;
-  const nav = `<div class="wz-nav"><button class="link" data-act="wz-skip">${esc(t('Skip'))}</button><button class="btn" data-act="wz-next">${esc(WZ.step < 2 ? t('Next') : t('Done'))}${icon('chevron-right')}</button></div>`;
-  if (WZ.step === 0) {
-    return `<div class="setup wz">${dots}<div class="setup-orb">${icon('palette')}</div><h2>${esc(t('Make it yours'))}</h2><p>${esc(t('Pick a look. You can change everything later (long-press the title).'))}</p>
-      <div class="wz-themes">${QUICK_THEMES.map(([id, name, bg, ac]) => `<button class="wz-theme ${s.theme === id ? 'on' : ''}" data-act="wz-theme" data-v="${id}" style="--tb:${bg};--ta:${ac}"><span class="tc-prev"><i></i><i></i><i></i></span><b>${esc(t(name))}</b></button>`).join('')}</div>
+  const list = steps();
+  const id = list[Math.min(WZ.step, list.length - 1)];
+  const last = WZ.step >= list.length - 1;
+  const bar = `<div class="wz-progress"><i style="width:${Math.round(((WZ.step + 1) / list.length) * 100)}%"></i></div><div class="wz-count">${esc(t('Step {a} of {b}', { a: WZ.step + 1, b: list.length }))}</div>`;
+  const nav = (nextLabel = last ? t('Continue') : t('Next'), skip = true) => `<div class="wz-nav">${WZ.step > 0 ? `<button class="link" data-act="wz-back">${icon('chevron-left')}${esc(t('Back'))}</button>` : skip ? `<button class="link" data-act="wz-skip">${esc(t('Skip setup'))}</button>` : '<span></span>'}<button class="btn" data-act="wz-next">${esc(nextLabel)}${icon('chevron-right')}</button></div>`;
+  const why = (ic, title, text) => `<div class="wz-why">${icon(ic)}<div><b>${esc(title)}</b><span>${esc(text)}</span></div></div>`;
+  if (id === 'welcome') {
+    const n = firstName();
+    return `<div class="setup wz">${bar}<div class="wz-hero"><img src="icon.png" alt=""><span class="wz-wave">👋</span></div>
+      <h2>${esc(n ? t('Welcome, {name}!', { name: n }) : t('Welcome to Lessn!'))}</h2>
+      <p>${esc(t('Lessn is your school day in one app. Let\'s set it up together; it takes about two minutes. You can skip any step and change everything later in the menu.'))}</p>
+      <div class="wz-feats">
+        ${why('calendar-days', t('Your timetable, live'), t('Lessons, rooms, cancellations and substitutions from WebUntis, also offline.'))}
+        ${why('list-checks', t('Homework & tests'), t('From WebUntis and IServ, plus your own. Share them with your class.'))}
+        ${why('messages-square', t('Chats & calls'), t('Write with your class, send voice messages and call each other.'))}
+        ${why('sparkles', t('A study helper'), t('An AI that knows your timetable and helps you learn for tests.'))}
+      </div>
+      ${nav(t('Let\'s go'))}</div>`;
+  }
+  if (id === 'account') {
+    const signed = SRV.signedIn();
+    const me = signed ? SRV.account()?.me : null;
+    const A = WZ.acc;
+    const up = A.mode === 'signup';
+    return `<div class="setup wz">${bar}<div class="setup-orb">${icon('user-round')}</div><h2>${esc(t('Your Lessn account'))}</h2>
+      <p>${esc(t('A free Lessn account keeps your stuff safe and unlocks the online features.'))}</p>
+      <div class="wz-feats compact">
+        ${why('shield-check', t('Backup'), t('Settings, homework, notes and designs are saved. On a new phone you just sign in.'))}
+        ${why('messages-square', t('Messenger & class'), t('Chat with classmates and share homework and tests with your class.'))}
+        ${why('monitor', t('Phone and PC'), t('Your phone and Lessn on the PC find each other through the account.'))}
+      </div>
+      ${signed ? `<div class="wz-done-card">${icon('circle-check')}<div><b>${esc(t('Signed in as @{u}', { u: me?.username || '' }))}</b><span>${esc([me?.name, me?.class].filter(Boolean).join(' · '))}</span></div></div>`
+      : `<div class="seg2"><button class="${up ? 'on' : ''}" data-act="wz-acc-mode" data-v="signup">${esc(t('Create account'))}</button><button class="${up ? '' : 'on'}" data-act="wz-acc-mode" data-v="signin">${esc(t('I have one'))}</button></div>
+        <div class="form">
+          <label class="lbl">${esc(t('Username'))}</label><label class="input">${icon('user')}<input id="wz-acc-user" autocomplete="username" autocapitalize="none" placeholder="${esc(t('e.g. lena.w'))}" value="${esc(A.user)}"></label>
+          ${up ? `<small class="hint">${esc(t('Your classmates find you by this name. Letters, numbers, dots, at least 3 characters.'))}</small>` : ''}
+          <label class="lbl">${esc(t('Password'))}</label><label class="input">${icon('lock')}<input id="wz-acc-pass" type="password" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
+          ${up ? `<label class="lbl">${esc(t('Repeat password'))}</label><label class="input">${icon('lock')}<input id="wz-acc-pass2" type="password" autocomplete="new-password"></label>
+            <small class="hint">${esc(t('At least 8 characters. Your name and class come from WebUntis. Your WebUntis password is never sent; logins and AI keys are backed up encrypted with this password.'))}</small>` : ''}
+          ${A.error ? `<div class="notice warn">${icon('circle-alert')}<span>${esc(t(A.error))}</span></div>` : ''}
+          <button class="btn tonal" data-act="wz-acc-go" ${A.busy ? 'disabled' : ''}>${icon(A.busy ? 'refresh-cw' : up ? 'user-plus' : 'log-in', A.busy ? 'spin-ic' : '')}${esc(up ? t('Create my account') : t('Sign in'))}</button>
+        </div>`}
+      ${nav(signed ? t('Next') : t('Not now'))}</div>`;
+  }
+  if (id === 'look') {
+    return `<div class="setup wz">${bar}<div class="setup-orb">${icon('palette')}</div><h2>${esc(t('Make it yours'))}</h2><p>${esc(t('Pick a look and a color. Later you can change every detail in Menu → Customize, even per tab.'))}</p>
+      <div class="wz-themes">${QUICK_THEMES.map(([tid, name, bg, ac]) => `<button class="wz-theme ${s.theme === tid ? 'on' : ''}" data-act="wz-theme" data-v="${tid}" style="--tb:${bg};--ta:${ac}"><span class="tc-prev"><i></i><i></i><i></i></span><b>${esc(t(name))}</b></button>`).join('')}</div>
       <label class="lbl">${esc(t('Accent color'))}</label>
       <div class="accent-row">${ACCENTS.map((c) => `<button class="acc ${s.accent === c ? 'on' : ''}" data-act="wz-accent" data-v="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</div>
-      <div class="card">${dd(t('Font'), 'font', FONTS.map(([k, l]) => [k, t(l)]), s.font || 'theme', { ic: 'type' })}${dd(t('Text size'), 'fontScale', [['0.9', t('Small')], ['1', t('Normal')], ['1.1', t('Large')], ['1.2', t('Extra large')]], String(s.fontScale), { ic: 'a-large-small' })}${toggle('animations', t('Animations'), t('Smooth motion everywhere'))}</div>
-      ${nav}</div>`;
+      <div class="card">${dd(t('Font'), 'font', FONTS.map(([k, l]) => [k, t(l)]), s.font || 'theme', { ic: 'type' })}${dd(t('Text size'), 'fontScale', [['0.9', t('Small')], ['1', t('Normal')], ['1.1', t('Large')], ['1.2', t('Extra large')]], String(s.fontScale), { ic: 'a-large-small' })}${toggle('animations', t('Animations'), t('Smooth movements between screens'))}</div>
+      ${nav()}</div>`;
   }
-  if (WZ.step === 1) {
+  if (id === 'tabs') {
     const tabs = S.settings.tabs || ['today', 'week', 'tasks', 'exams'];
-    return `<div class="setup wz">${dots}<div class="setup-orb">${icon('layout-grid')}</div><h2>${esc(t('Your tabs'))}</h2><p>${esc(t('Pick up to 4 tabs for the bottom bar. Everything else is in the menu.'))}</p>
+    return `<div class="setup wz">${bar}<div class="setup-orb">${icon('layout-grid')}</div><h2>${esc(t('Your tabs'))}</h2><p>${esc(t('These are the buttons at the bottom. Pick up to 4; the numbers show the order. Everything else is always in the menu.'))}</p>
       <div class="tab-pick">${Object.entries(TAB_DEFS).map(([k, d]) => `<button class="tp ${tabs.includes(k) ? 'on' : ''}" data-act="wz-tab" data-v="${k}">${icon(d.icon)}<span>${esc(t(d.label))}</span>${tabs.includes(k) ? `<em>${tabs.indexOf(k) + 1}</em>` : ''}</button>`).join('')}</div>
       <div class="card">${dd(t('Start screen'), 'startView', tabs.map((k) => [k, t(TAB_DEFS[k]?.label || k)]), s.startView || tabs[0], { ic: 'house' })}${dd(t('Timetable view'), 'weekLayout', [['list', t('List')], ['grid', t('Grid')]], s.weekLayout || 'list', { ic: 'calendar-range' })}</div>
-      ${nav}</div>`;
+      ${nav()}</div>`;
   }
-  return `<div class="setup wz">${dots}<div class="setup-orb">${icon('bell')}</div><h2>${esc(t('Stay up to date'))}</h2><p>${esc(t('Choose what Lessn should tell you. Nothing is sent anywhere.'))}</p>
+  if (id === 'widgets') {
+    const W = WZ.W;
+    const mine = W ? W.myWidgets() : [];
+    const native2 = hasNative() && !window.Capacitor?.isDesktop;
+    return `<div class="setup wz">${bar}<div class="setup-orb">${icon('layout-dashboard')}</div><h2>${esc(t('Widgets'))}</h2><p>${esc(t('Small tiles at the top of Home that show the most important things at a glance. Tap to switch them on or off.'))}</p>
+      <div class="wz-wgs">${W ? Object.entries(W.WIDGETS).map(([wid, x]) => `<button class="wz-wg ${mine.some((m) => m.id === wid) ? 'on' : ''}" data-act="wz-wg" data-v="${wid}"><span>${icon(x.icon)}</span><b>${esc(t(x.name))}</b><i>${icon('check')}</i></button>`).join('') : ''}</div>
+      ${native2 ? `${why('smartphone', t('Also on your phone\'s home screen'), t('Long-press an empty spot on your home screen → Widgets → Lessn. There is "Today", "Next lesson" and "Homework & tests".'))}
+        <button class="btn small ghost center-btn" data-act="wg-pin" data-k="today">${icon('plus')}${esc(t('Add "Today" to my home screen'))}</button>` : ''}
+      ${nav()}</div>`;
+  }
+  // notify
+  return `<div class="setup wz">${bar}<div class="setup-orb">${icon('bell-ring')}</div><h2>${esc(t('Stay up to date'))}</h2><p>${esc(t('Choose what Lessn tells you. Everything happens on your phone; your timetable is not sent anywhere for this.'))}</p>
     <div class="card">
-      ${toggle('notifyLessons', t('Lesson reminders'), t('A notification before each lesson'))}
-      ${toggle('notifyChanges', t('Change alerts'), t('Cancelled lessons, substitutions and room changes'))}
-      ${toggle('studyCheckins', t('Ask if I have studied'), t('Before each exam or test, with help from the AI if not yet'))}
-      ${window.Capacitor?.isDesktop ? '' : toggle('recAsk', t('Ask before each lesson if I want to record'), t('The AI then writes down homework and tests'))}
-      ${toggle('aiHolidayNames', t('Nicer holiday names'), t('The AI names holidays properly'))}
-      ${toggle('dndLessons', t('Do not disturb during lessons'), t('Turns on when a lesson starts and off when it ends'))}
+      ${toggle('notifyLessons', t('Lesson reminders'), t('A short notice before each lesson with the room'))}
+      ${toggle('notifyChanges', t('Change alerts'), t('Cancelled lessons, substitutions and room changes, as soon as WebUntis has them'))}
+      ${toggle('studyCheckins', t('Ask if I have studied'), t('A few days before each test; if not yet, the AI makes you a plan'))}
+      ${window.Capacitor?.isDesktop ? '' : toggle('recAsk', t('Ask before each lesson if I want to record'), t('The AI then writes down homework and tests for you'))}
+      ${toggle('aiHolidayNames', t('Nicer holiday names'), t('The AI names holidays properly ("Christmas holidays" instead of "WF")'))}
+      ${toggle('dndLessons', t('Do not disturb during lessons'), t('Your phone goes quiet when a lesson starts and back on when it ends'))}
     </div>
-    ${nav}</div>`;
+    <p class="hint center">${esc(t('Android asks for permission once after this step.'))}</p>
+    ${nav()}</div>`;
 }
+async function wizAccount() {
+  const A = WZ.acc;
+  const user = document.getElementById('wz-acc-user')?.value.trim() || '';
+  const pass = document.getElementById('wz-acc-pass')?.value || '';
+  A.user = user;
+  if (!user || !pass) { A.error = 'Enter username and password.'; return; }
+  if (A.mode === 'signup') {
+    if (!/^[a-z0-9._-]{3,32}$/i.test(user)) { A.error = 'The username can have letters, numbers, dots and dashes (3 to 32).'; return; }
+    if (pass.length < 8) { A.error = 'The password needs at least 8 characters.'; return; }
+    if (pass !== document.getElementById('wz-acc-pass2')?.value) { A.error = 'The passwords are not the same.'; return; }
+  }
+  A.busy = true; A.error = ''; rerenderWizard();
+  try {
+    if (A.mode === 'signup') { await SRV.register(user, pass); toast(t('Account created. Welcome!')); } else { await SRV.login(user, pass); toast(t('Signed in')); }
+  } catch (e) { A.error = e.message; }
+  A.busy = false;
+}
+function rerenderWizard() { const b = $('.sheet-body'); if (b) { const y = b.scrollTop; b.innerHTML = wizardHtml(); b.scrollTop = y; } }
 export async function wizardAct(act, v) {
   const s = S.settings;
+  if (!WZ.W) WZ.W = await import('./widgets.js').catch(() => null);
   if (act === 'wz-theme') { s.theme = v; store.saveSettings(s); applyThemeNow(); }
   if (act === 'wz-accent') { s.accent = v; store.saveSettings(s); applyThemeNow(); }
+  if (act === 'wz-acc-mode') { WZ.acc.mode = v; WZ.acc.error = ''; }
+  if (act === 'wz-acc-go') { await wizAccount(); }
+  if (act === 'wz-wg' && WZ.W) {
+    const mine = WZ.W.myWidgets();
+    s.widgets = mine.some((m) => m.id === v) ? mine.filter((m) => m.id !== v) : [...mine, { id: v, size: WZ.W.WIDGETS[v].sizes[0] }];
+    store.saveSettings(s);
+  }
   if (act === 'wz-tab') {
     let tabs = [...(s.tabs || ['today', 'week', 'tasks', 'exams'])];
     if (!tabs.includes(v) && tabs.length >= 4) { toast(t('Remove a tab first to add another one.')); return; }
@@ -316,28 +403,35 @@ export async function wizardAct(act, v) {
     const nav = document.querySelector('nav.tabs');
     if (nav) import('./app.js').then((m) => m.refreshNav?.());
   }
+  if (act === 'wz-back') { WZ.step = Math.max(0, WZ.step - 1); }
   if (act === 'wz-next') {
-    if (WZ.step === 2) {
+    const list = steps();
+    if (list[WZ.step] === 'notify') {
       if (hasNative() && (s.notifyLessons || s.notifyChanges || s.studyCheckins || s.recAsk)) await native.request(['notifications', ...(s.recAsk ? ['microphone'] : [])]).catch(() => {});
       if (s.dndLessons && hasNative()) { const st = await native.status(); if (!st.dnd) native.openDndSettings().catch(() => {}); }
       import('./data.js').then((m) => m.scheduleNative());
-      closeSheet();
-      return;
     }
+    if (WZ.step >= list.length - 1) { render(); closeSheet(); return; }
     WZ.step++;
   }
   if (act === 'wz-skip') { closeSheet(); return; }
   const b = $('.sheet-body');
-  if (b) { b.innerHTML = wizardHtml(); b.scrollTop = 0; }
+  if (b) { b.innerHTML = wizardHtml(); if (['wz-next', 'wz-back'].includes(act)) { b.scrollTop = 0; b.firstElementChild?.classList.add('wz-in'); } }
 }
 function applyThemeNow() { import('./core.js').then((m) => { m.applyTheme(); }); }
-/** Last step on the phone: Lessn on the PC. */
-function pcStep() {
-  if (window.Capacitor?.isDesktop) return;
-  openSheet(() => `<div class="setup"><div class="setup-orb">${icon('monitor')}</div><h2>${esc(t('Lessn on your PC too?'))}</h2>
-    <p>${esc(t('Install Lessn for Windows to see everything on a big screen, open your PC\'s files on the phone and use free local AI. Your data syncs by itself.'))}</p>
-    <button class="btn" data-act="nav" data-view="pc">${icon('monitor')}${esc(t('Connect my PC'))}</button>
-    <button class="link center" data-act="close-sheet">${esc(t('Maybe later'))}</button></div>`);
+/** Last page: all set, a few tips, and (on the phone) Lessn for the PC. */
+function finalStep() {
+  render();
+  openSheet(() => `<div class="setup wz wz-final"><div class="wz-hero"><span class="wz-party">🎉</span></div><h2>${esc(t('You\'re all set!'))}</h2>
+    <p>${esc(t('A few tips to get the most out of Lessn:'))}</p>
+    <div class="wz-feats compact">
+      <div class="wz-why">${icon('arrow-left-right')}<div><b>${esc(t('Swipe on Home'))}</b><span>${esc(t('Swipe left or right to see the next or previous day.'))}</span></div></div>
+      <div class="wz-why">${icon('layout-grid')}<div><b>${esc(t('Customize everything'))}</b><span>${esc(t('Long-press the title or open Menu → Customize.'))}</span></div></div>
+      <div class="wz-why">${icon('users')}<div><b>${esc(t('Add a test for your class'))}</b><span>${esc(t('Exams → + → your classmates see it right away.'))}</span></div></div>
+      <div class="wz-why">${icon('mic')}<div><b>${esc(t('Voice messages'))}</b><span>${esc(t('In a chat, hold the microphone to record; swipe a message to reply.'))}</span></div></div>
+    </div>
+    ${window.Capacitor?.isDesktop ? '' : `<div class="card pad-card wz-pc">${icon('monitor')}<div><b>${esc(t('Lessn on your PC too?'))}</b><span>${esc(t('See everything on a big screen, open your PC\'s files on the phone and use free local AI.'))}</span></div><button class="btn small ghost" data-act="nav" data-view="pc">${esc(t('Connect'))}</button></div>`}
+    <button class="btn" data-act="close-sheet">${esc(t('Start using Lessn'))}</button></div>`);
 }
 
 

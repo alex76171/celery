@@ -31,6 +31,10 @@ import * as CH from './classhub.js';
 import * as CZ from './customize.js';
 import * as SRV from './srv.js';
 import * as MSG from './messenger.js';
+import * as WG from './widgets.js';
+window.__lessnAssist = A;
+window.__lessnViews = { allExams };
+window.__lessnMessenger = MSG._messengerState;
 
 const DESK_NAV = [['today', 'Home', 'house'], ['week', 'Timetable', 'calendar-days'], ['calendar', 'Calendar', 'calendar-heart'], ['tasks', 'Homework', 'clipboard-list'], ['exams', 'Exams', 'graduation-cap'], ['ai', 'AI helper', 'sparkles'],
   ['iserv', 'IServ', 'school'], ['is-chat', 'Messenger', 'messages-square'], ['is-mail', 'E-Mail', 'mail'], ['is-files', 'Files', 'folders'], ['grades', 'Grades', 'award'], ['recorder', 'Summaries', 'audio-lines'], ['msgs', 'Lessn Chat', 'messages-square'], ['pc', 'Phone', 'smartphone'], ['customize', 'Customize', 'paintbrush'], ['more', 'Menu', 'layout-grid']];
@@ -73,6 +77,14 @@ function renderShell() {
   bindGestures($('#main'));
 }
 
+/** "Good morning, Lena" (first name from the Lessn account or WebUntis). */
+function greeting() {
+  const h = new Date().getHours();
+  const g = h < 5 ? t('Good night') : h < 11 ? t('Good morning') : h < 17 ? t('Hi') : h < 22 ? t('Good evening') : t('Good night');
+  let name = '';
+  try { name = (SRV.account()?.me?.name || S.account?.displayName || '').split(/\s+/)[0]; } catch { /* none */ }
+  return name && !/^\d/.test(name) ? `${g}, ${name}` : g;
+}
 export function updateHeader() {
   const title = $('#title');
   if (!title) return;
@@ -82,11 +94,11 @@ export function updateHeader() {
     tasks: t('Homework'), exams: t('Exams'), more: t('Menu'),
   };
   title.textContent = v === 'is-room' ? IS.roomTitle() : v === 'ai-chat' ? A.chatTitle() : titles[v] || t(TITLES[v] || '');
-  $('#app').classList.toggle('chat-mode', v === 'is-room' || v === 'ai-chat');
+  $('#app').classList.toggle('chat-mode', v === 'is-room' || v === 'ai-chat' || v === 'msg-room');
   syncBars();
   const now = toUntisDate(new Date());
   const subs = {
-    today: fmt(S.day, { weekday: 'long', day: 'numeric', month: 'long' }),
+    today: sameDay(S.day, new Date()) ? `${greeting()} · ${fmt(S.day, { weekday: 'short', day: 'numeric', month: 'short' })}` : fmt(S.day, { weekday: 'long', day: 'numeric', month: 'long' }),
     week: `${t('Week')} ${weekNumber(S.week)}`,
     tasks: S.homework ? t('{n} open', { n: S.homework.filter((h) => !hwDone(h) && h.due >= now).length }) : '',
     exams: S.exams ? t('{n} upcoming', { n: S.exams.filter((e) => e.date >= now).length }) : '',
@@ -141,6 +153,7 @@ export function render() {
   main.scrollTop = keep;
   lastView = S.view;
   updateHeader();
+  WG.pushWidgetsSoon();
 }
 
 export function setView(v, dir) {
@@ -196,7 +209,8 @@ function bindGestures(main) {
     if (e.touches.length !== 1) return;
     tracking = true; horiz = null;
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
-    pulling = main.scrollTop <= 0;
+    // not inside chats and sheets: there pulling down scrolls to older messages
+    pulling = main.scrollTop <= 0 && !e.target.closest('.lm-room, .chat, .sheet, .ai-chat, [data-noptr]');
   }, { passive: true });
   main.addEventListener('touchmove', (e) => {
     if (!tracking) return;
@@ -274,6 +288,7 @@ function onClick(e) {
   if ((d.act.startsWith('cz-') || d.act === 'gallery') && CZ.customizeAction(d.act, d, el)) return;
   if (d.act.startsWith('lm-') && MSG.msgAction(d.act, d, el)) return;
   if ((d.act.startsWith('cls-') || ['hw-share', 'hw-unshare', 'ev-share'].includes(d.act)) && CH.classAction(d.act, d)) return;
+  if (d.act.startsWith('wg-') && WG.widgetAction(d.act, d)) return;
   if (d.act === 'fx-goal-edit') { FX.editFocusGoal(); return; }
   if (d.act.startsWith('fx-') && FX.focusAction(d.act, d)) return;
   switch (d.act) {
@@ -393,7 +408,7 @@ function onClick(e) {
     case 'ai-unlink': uiConfirm(t('Unlink {name}?', { name: d.name }), { danger: true, ok: t('Unlink') }).then((ok) => { if (ok) unlinkAI(d.p); }); break;
     case 'ai-row': aiRowMenu(el, d.p); break;
     case 'hw-scan': $('#hw-scan')?.click(); break;
-    case 'wz-theme': case 'wz-accent': case 'wz-tab': case 'wz-next': case 'wz-skip': wizardAct(d.act, d.v); break;
+    case 'wz-theme': case 'wz-accent': case 'wz-tab': case 'wz-next': case 'wz-skip': case 'wz-back': case 'wz-acc-mode': case 'wz-acc-go': case 'wz-wg': wizardAct(d.act, d.v); break;
     case 'ai-free-now': useFreeAI(); break;
     case 'profiles': openProfiles(); break;
     case 'profile-switch': switchProfile(d.id); break;
@@ -476,6 +491,7 @@ function onClick(e) {
     case 'ai-prompt': A.sendAI(d.text); break;
     case 'ai-photo': $('#ai-file')?.click(); break;
     case 'ai-unattach': A.unattach(Number(d.i)); break;
+    case 'exam-add': import('./planner.js').then((P) => P.openEventForm(null, { type: 'test', remind: '1440' })); break;
     case 'exam-open': { const e = allExams().find((x) => A.examId(x) === d.id); if (e) A.openExam(e); break; }
     case 'ai-exam': { const e = allExams().find((x) => A.examId(x) === d.id); if (e) A.chatForExam(e); break; }
     case 'plan-make': { const e = allExams().find((x) => A.examId(x) === d.id); if (e) A.makePlan(e); break; }

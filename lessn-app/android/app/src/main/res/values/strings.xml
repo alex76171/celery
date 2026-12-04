@@ -4,4 +4,11 @@
     <string name="title_activity_main">Lessn</string>
     <string name="package_name">app.lessn.timetable</string>
     <string name="custom_url_scheme">app.lessn.timetable</string>
+    <string name="widget_today_name">Today</string>
+    <string name="widget_today_desc">Your lessons for the rest of the day (or the next school day), with rooms and changes.</string>
+    <string name="widget_next_name">Next lesson</string>
+    <string name="widget_next_desc">The lesson right now or the next one, big, with the time left.</string>
+    <string name="widget_hw_name">Homework</string>
+    <string name="widget_hw_desc">Open homework with due dates and your next test.</string>
+    <string name="widget_open_app">Open Lessn once to load your timetable.</string>
 </resources>

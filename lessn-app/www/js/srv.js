@@ -228,6 +228,8 @@ export function deviceId() {
 }
 const keepLiveHidden = () => platform() === 'windows' || window.__lessnInCall; // the PC stays reachable from the tray
 async function afterSignIn(j, password) {
+  // class sharing starts right away (not only on the next app start)
+  setTimeout(() => import('./classhub.js').then((m) => { m.startClassSync(); m.syncClass(); }).catch(() => {}), 500);
   const key = await deriveKey(password, j.me.id);
   write(ACC, { session: j.session, me: j.me, key, server: serverUrl() });
   localStorage.removeItem('lessn:srvsync:seq'); localStorage.removeItem('lessn:srvsync:pushed');

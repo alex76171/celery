@@ -58,14 +58,14 @@ export const DEFAULTS = {
   bgStyle: 'soft', // plain | soft | gradient | mesh | dots | grid
   cardStyle: 'filled', // filled | outlined | elevated | glass | flat
   headerSize: 'large', // large | medium | small
-  navStyle: 'bar', // bar | floating | minimal
+  navStyle: 'floating', // bar | floating | minimal
   navLabels: 'always', // always | active | never
   menuStyle: 'sheet', // sheet | pop
   msgTheme: 'whatsapp', msgWallpaper: 'doodle', msgBubble: 'tail', msgFont: 'normal', msgEnter: true,
   layout: {}, // per tab: { home: [{id,on}], tasks: {...}, exams: {...}, menu: {...} }
   theme: 'auto', // auto | material-light | material-dark | glass-light | glass-dark | amoled
   animations: true,
-  accent: '#4f6bff',
+  accent: '#6d4aff',
   radius: 16,
   fontScale: 1,
   density: 'comfortable', // comfortable | compact

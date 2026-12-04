@@ -4,9 +4,10 @@ import {
   toUntisDate, fromUntisDate, subjKey, subjName, subjLabel, colorFor, PALETTE, hash, store, emptyState, skeleton, badge,
   stagger, openSheet, seg,
 } from './core.js';
-import { classExams, byLabel } from './classhub.js';
+import { classExams, byLabel, inClass, classConf } from './classhub.js';
 import { allHomework, hwDoneAny, homeBlocks, examId } from './assist.js';
 import { homeLayout, tasksOpts, examsOpts } from './customize.js';
+import { widgetsBlock } from './widgets.js';
 import { msgHomeBlock } from './messenger.js';
 import { classHomeBlock } from './classhub.js';
 import { calendarExams } from './planner.js';
@@ -242,7 +243,7 @@ export function viewToday() {
       holiday: holidayHero(S.day),
       cancelled: cancelled.length ? `<div class="cancel-alert pop">${icon('ban')}<span><b>${esc(cancelled.length === 1 ? t('1 lesson cancelled') : t('{n} lessons cancelled', { n: cancelled.length }))}</b>${esc(cancelled.map((l) => subjName(l, true)).join(', '))}</span></div>` : '',
     };
-    if (isToday) Object.assign(B, { now: nowCard(list), ...homeBlocks(), news: newsCards(), messages: msgHomeBlock(), class: classHomeBlock(), exams: upcomingExams() });
+    if (isToday) Object.assign(B, { widgets: widgetsBlock(), now: nowCard(list), ...homeBlocks(), news: newsCards(), messages: msgHomeBlock(), class: classHomeBlock(), exams: upcomingExams() });
     if (!list.length) {
       B.lessons = hol ? '' : emptyState('coffee', t('No lessons'), t('Nothing scheduled for this day.'));
     } else {
@@ -448,21 +449,24 @@ function examCard(e, past, i) {
       <div class="l-meta">${e.start ? `<span>${icon('clock')}${fmtTime(e.start)} – ${fmtTime(e.end)}</span>` : ''}${rooms ? `<span>${icon('map-pin')}${esc(rooms)}</span>` : ''}${teachers ? `<span>${icon('user')}${esc(teachers)}</span>` : ''}</div>
       ${e.text ? `<div class="l-info">${icon('info')}<span>${esc(e.text)}</span></div>` : ''}
       ${e.fromClass ? `<div class="exam-foot">${byLabel(e.by)}</div>` : ''}
+      ${e.fromCalendar && !past && inClass() ? `<div class="exam-foot">${e.cid ? badge({ cls: 'ok', icon: 'users', text: t('Shared with {c}', { c: classConf().cls?.name || t('your class') }) }) : `<button class="btn small tonal" data-act="ev-share" data-id="${esc(e.evId)}">${icon('users')}${esc(t('Share with my class'))}</button>`}</div>` : ''}
       ${e.fromCalendar ? `<div class="exam-foot">${badge({ cls: 'soft', icon: 'calendar-heart', text: t('In your calendar') })}</div>` : e.mine ? `<div class="exam-foot">${badge({ cls: 'soft', icon: 'sparkles', text: t('From lesson summary') })}<button class="link-btn" data-act="del-myexam" data-id="${esc(e.id)}">${icon('trash-2')}</button></div>` : ''}
     </div></div>`;
 }
 
 export function viewExams() {
-  if (!S.exams && !store.myExams().length) return `<div class="pad">${skeleton(4)}</div>`;
+  if (!S.exams && !store.myExams().length && !allExams().length) return `<div class="pad">${skeleton(4)}</div>`;
   const all = allExams();
   const today = toUntisDate(new Date());
   const up = all.filter((e) => e.date >= today).sort((a, b) => a.date - b.date || (a.start || 0) - (b.start || 0));
   const past = all.filter((e) => e.date < today).sort((a, b) => b.date - a.date);
-  if (!all.length) return `<div class="pad">${emptyState('graduation-cap', t('No exams'), t('Nothing announced yet.'))}</div>`;
+  const fab = `<button class="fab" data-act="exam-add" aria-label="${esc(t('Add test'))}">${icon('plus')}</button>`;
+  if (!all.length) return `<div class="pad">${emptyState('graduation-cap', t('No exams'), inClass() ? t('Tap + to add a test. Your class sees it too.') : t('Tap + to add a test.'))}${fab}</div>`;
   const O = examsOpts();
   return `<div class="pad ${O.compact ? 'exams-compact' : ''} ${O.countdown ? '' : 'no-countdown'}">
     ${up.length ? `<div class="section-title">${esc(t('Upcoming'))} · ${up.length}</div>${up.map((e, i) => examCard(e, false, i)).join('')}` : emptyState('shield-check', t('No upcoming exams'))}
     ${past.length && O.past ? `<details class="past"><summary>${icon('chevron-down')}${esc(t('Past exams'))} · ${past.length}</summary>${past.map((e, i) => examCard(e, true, i)).join('')}</details>` : ''}
+    ${fab}
   </div>`;
 }
 

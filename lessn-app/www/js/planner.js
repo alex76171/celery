@@ -43,7 +43,7 @@ function eventsOn(u) {
 }
 /** Exams and tests you added in the calendar, in the same shape as WebUntis exams. */
 export function calendarExams() {
-  return myEvents().filter((e) => examTypes.has(e.type)).map((e) => ({ id: `ev-${e.id}`, date: e.date, subject: e.subject || '', name: e.title, text: e.notes || '', start: hm(e.start) != null ? Math.floor(hm(e.start) / 100) * 60 + hm(e.start) % 100 : 0, fromCalendar: true, type: e.type }));
+  return myEvents().filter((e) => examTypes.has(e.type)).map((e) => ({ id: `ev-${e.id}`, date: e.date, subject: e.subject || '', name: e.title, text: e.notes || '', start: hm(e.start) != null ? Math.floor(hm(e.start) / 100) * 60 + hm(e.start) % 100 : 0, fromCalendar: true, type: e.type, evId: e.id, cid: e.cid || null }));
 }
 
 // ---------------------------------------------------------------- everything on a day (for the calendar and the AI)
@@ -202,7 +202,7 @@ export function saveEvent(id) {
   ctxCache.t = 0;
   render();
   reschedule();
-  toast(examTypes.has(type) ? t('Saved. The AI now knows about this test.') : t('Saved'));
+  toast(examTypes.has(type) ? (share && !old?.cid ? t('Saved. Sharing it with your class…') : t('Saved. The AI now knows about this test.')) : t('Saved'));
 }
 export async function deleteEvent(id) {
   if (!await uiConfirm(t('Delete this entry?'), { danger: true, ok: t('Delete') })) return;
@@ -406,6 +406,7 @@ export async function handleLaunch() {
   if (target === 'calendar') setView('calendar', 'left');
   else if (target === 'recorder' || target === 'rec') setView('recorder', 'left');
   else if (target === 'today') setView('today');
+  else if (['tasks', 'exams', 'week', 'msgs', 'ai'].includes(target)) setView(target, 'left');
   else if (target === 'rec-perm') { setView('today'); toast(t('Allow the microphone, then tap Yes to record')); }
   else if (target.startsWith('checkin:')) { setView('today'); setTimeout(() => openStudyHelp(target.slice(8)), 400); }
 }

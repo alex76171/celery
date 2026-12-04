@@ -844,6 +844,32 @@ public class LessnPlugin extends Plugin {
     }
 
     // ------------------------------------------------------------ v4: launch targets, background recordings, check-ins, notification health
+    /** Data for the home screen widgets (lessons, homework, tests, labels); redraws them. */
+    @PluginMethod
+    public void setWidgetData(PluginCall call) {
+        String json = call.getString("json", "{}");
+        try { WidgetData.save(getContext(), json); } catch (Exception e) { call.reject(e.getMessage()); return; }
+        JSObject r = new JSObject();
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(getContext());
+        int n = 0;
+        for (Class<?> k : new Class<?>[] { TodayWidget.class, NextWidget.class, HomeworkWidget.class }) n += m.getAppWidgetIds(new android.content.ComponentName(getContext(), k)).length;
+        r.put("widgets", n);
+        call.resolve(r);
+    }
+
+    /** Asks the launcher to place a Lessn widget (Android 8+, if the launcher supports it). */
+    @PluginMethod
+    public void pinWidget(PluginCall call) {
+        String kind = call.getString("kind", "today");
+        Class<?> k = "next".equals(kind) ? NextWidget.class : "homework".equals(kind) ? HomeworkWidget.class : TodayWidget.class;
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(getContext());
+        JSObject r = new JSObject();
+        boolean ok = Build.VERSION.SDK_INT >= 26 && m.isRequestPinAppWidgetSupported();
+        if (ok) m.requestPinAppWidget(new android.content.ComponentName(getContext(), k), null, null);
+        r.put("ok", ok);
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void takeLaunch(PluginCall call) {
         android.content.SharedPreferences p = Scheduler.prefs(getContext());

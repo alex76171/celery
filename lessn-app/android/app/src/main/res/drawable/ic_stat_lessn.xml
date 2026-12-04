@@ -1,6 +1,6 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <!-- Lessn: an L made of a day column and lesson rows, with the AI sparkle -->
-    <path android:fillColor="#FFFFFFFF" android:pathData="M7.5,5.5a1.25,1.25 0,0 1,1.25 1.25v8.5h7.5a1.25,1.25 0,0 1,0 2.5h-8.75a1.25,1.25 0,0 1,-1.25 -1.25v-9.75a1.25,1.25 0,0 1,1.25 -1.25z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M11.25,6.25h3.5a0.75,0.75 0,0 1,0 1.5h-3.5a0.75,0.75 0,0 1,0 -1.5z M11.25,9.25h2a0.75,0.75 0,0 1,0 1.5h-2a0.75,0.75 0,0 1,0 -1.5z M11.25,12.25h2.75a0.75,0.75 0,0 1,0 1.5h-2.75a0.75,0.75 0,0 1,0 -1.5z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M18,2.5c0.25,1.4 0.7,1.85 2.1,2.1c-1.4,0.25 -1.85,0.7 -2.1,2.1c-0.25,-1.4 -0.7,-1.85 -2.1,-2.1c1.4,-0.25 1.85,-0.7 2.1,-2.1z"/>
+    <!-- Lessn: an L whose foot flicks up into a check mark, with the AI sparkle -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M8.7,5.9V14.7Q8.7,16.9 10.9,16.9H13L17.8,11.7"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M16.2,3.3c0.22,1.1 0.55,1.43 1.65,1.65c-1.1,0.22 -1.43,0.55 -1.65,1.65c-0.22,-1.1 -0.55,-1.43 -1.65,-1.65c1.1,-0.22 1.43,-0.55 1.65,-1.65z"/>
 </vector>

@@ -148,6 +148,14 @@ function cleanItem(j, partial = false) {
   if (!partial && !o.text && !o.title) throw new HttpError(400, 'Write what it is about');
   return o;
 }
+/** Everyone in the class gets the change at once (live), not only on their next sync. */
+function tellClass(acc, item) {
+  try {
+    const { push } = require('./messenger');
+    const mem = all('SELECT id FROM accounts WHERE school_no = ? AND class_name = ? AND banned = 0', acc.school_no, acc.class_name);
+    for (const m of mem) push(m.id, { type: 'class-item', id: item.id, kind: item.kind, by: item.by, byUser: item.byUser, deleted: !!item.deleted });
+  } catch { /* the others get it on their next sync */ }
+}
 async function classRoute(req, res, url, acc) {
   if (!config.get().features.classes) throw new HttpError(403, 'Class sharing is turned off on this server.');
   const p = url.pathname;
@@ -170,6 +178,7 @@ async function classRoute(req, res, url, acc) {
     const id = crypto.randomUUID();
     d.items[id] = { id, ...o, by: acc.name, byUser: acc.username, authorId: acc.id, created: now, updated: now, deleted: false, seq: d.seq };
     saveClass(acc, d);
+    tellClass(acc, d.items[id]);
     return send(res, 200, itemOut(d.items[id], acc));
   }
   const m = /^\/api\/class\/items\/([\w-]{8,64})$/.exec(p);
@@ -182,6 +191,7 @@ async function classRoute(req, res, url, acc) {
     if (req.method === 'DELETE') Object.assign(x, { deleted: true, text: '', title: '', seq: d.seq, updated: Date.now() });
     else if (req.method === 'PATCH') { const o = cleanItem(await readJsonBody(req), true); delete o.kind; Object.assign(x, o, { seq: d.seq, updated: Date.now() }); } else throw new HttpError(405, 'Method not allowed');
     saveClass(acc, d);
+    tellClass(acc, x);
     return send(res, 200, itemOut(x, acc));
   }
   throw new HttpError(404, 'Not found');

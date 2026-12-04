@@ -4,12 +4,48 @@ Lessn is an unofficial Android and Windows app for WebUntis. It shows your timet
 
 ## Install the APK (easy way)
 
-1. Copy `Lessn-5.2.1.apk` to your phone, or download it from GitHub on the phone.
+1. Copy `Lessn-5.3.0.apk` to your phone, or download it from GitHub on the phone.
 2. Tap it and allow installs from this source. If Play Protect warns, tap **More details → Install anyway**.
 3. If 1.0 is already installed, this installs over it and keeps your data.
 4. Open **Lessn**. Search for your school on the first screen, then sign in on the second.
 
 If the search can't find your school, tap **Enter the server manually** and type the server (e.g. `nessa.webuntis.com`, or paste the full URL) and the school login name (the `school=` value in that URL).
+
+## What's new in 5.3
+
+- **Messenger:**
+  - You can scroll all the way up; older messages load by themselves. Long chats now also show their newest messages; before, they could get stuck on the oldest ones.
+  - Swipe a message to the right to reply, and hold it for reactions and the menu.
+  - Hold the microphone to record a voice message: let go to send, slide left to cancel, slide up to keep recording hands-free.
+  - New voice player with a waveform and 1×, 1.5× or 2× speed; the next voice message plays by itself.
+  - Your messages appear instantly with a small clock until they are sent.
+  - A button jumps back to the newest messages and shows how many new ones came in.
+  - Tap a quoted message to jump to it.
+  - Only changed messages are redrawn, so pictures and the scroll position stay put.
+- **Calls look like a real phone call:**
+  - A big picture of the person, their name, and "Calling…", "Ringing…" or the call timer.
+  - A ringback tone while you call, and an incoming-call screen with a ringtone and Accept / Decline.
+  - Round buttons with labels, and you can flip the camera.
+  - Video calls are full screen, with your own picture small and draggable.
+  - Minimize the call into a green bar and keep chatting.
+  - The person who is talking gets a ring, and a short "Call ended" screen shows at the end.
+- **Sharing tests with your class works:**
+  - New **+** button on the Exams tab.
+  - Classmates get the test within seconds, live, not after minutes or only after restarting the app.
+  - Each of your tests shows "Shared with 10a" or a share button.
+  - If a share fails (offline), Lessn tries again by itself.
+- **Widgets:**
+  - On Home: today at a glance, homework, next test, holidays, pack your bag, this week, messages, grade average, clock, quick note, ask the AI and focus timer. Pick, order and resize them under Home → Widgets → Edit.
+  - On the **Android home screen**: "Today", "Next lesson" and "Homework & tests". Long-press your home screen → Widgets → Lessn.
+- **Setup:**
+  - Welcome → Lessn account (create it right there) → look → tabs → widgets → notifications.
+  - Each step has a progress bar and an explanation, then you see tips at the end.
+- **New look and icon:**
+  - New icon: an L that ends in a check mark.
+  - Floating tab bar, softer cards, and press feedback.
+  - Greeting on Home ("Good morning, Lena").
+  - The + button now sits at the bottom right on every screen.
+  - Smoother scrolling on phones (fewer blur effects).
 
 ## What's new in 5.1
 
@@ -60,7 +96,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn in the browser
 
-`lessn-web/Lessn-Web-5.2.1.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
+`lessn-web/Lessn-Web-5.3.0.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
 - **Double-click `Lessn.html`**: runs in any browser (AI, calendar, themes…). Browsers block the WebUntis/IServ login when the file is opened directly.
 - **With the school login**: install [Node.js](https://nodejs.org), unzip, then start `start-windows.bat` (Windows) or `./start.sh` (Mac/Linux). Lessn opens at `http://localhost:8080`; phones in the same Wi-Fi can use the address shown in the window. The little server only passes requests on to your school (each browser gets its own login session) and stores nothing.
 - Not in the browser: recording, notifications while the tab is closed, Do Not Disturb, attendance check, IServ files, PC link.
@@ -68,7 +104,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn for Windows
 
-The installer is `lessn-desktop/Lessn-Setup-5.2.1.exe` (download it from GitHub on the PC).
+The installer is `lessn-desktop/Lessn-Setup-5.3.0.exe` (download it from GitHub on the PC).
 
 1. Run it. Windows SmartScreen may warn because the installer is not signed: click **More info → Run anyway**.
 2. Choose the folder and options: desktop shortcut, **Start with Windows (in the tray)** and **Allow phones in your network (firewall)** (asks for admin rights once; without it Windows asks the first time your phone connects — choose *Private networks*).

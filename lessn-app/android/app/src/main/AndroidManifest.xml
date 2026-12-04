@@ -38,6 +38,27 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".TodayWidget" android:label="@string/widget_today_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today_info" />
+        </receiver>
+
+        <receiver android:name=".NextWidget" android:label="@string/widget_next_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_info" />
+        </receiver>
+
+        <receiver android:name=".HomeworkWidget" android:label="@string/widget_hw_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_hw_info" />
+        </receiver>
+
         <service
             android:name=".RecorderService"
             android:foregroundServiceType="microphone|dataSync"

@@ -10,12 +10,15 @@ import { api, has, whyNot, signedIn, openAccount } from './srv.js';
 // ------------------------------------------------------------ the layout model
 export const HOME_BLOCKS = [
   ['holiday', 'Holidays banner', 'sun'], ['cancelled', 'Cancelled lessons', 'ban'], ['now', 'Now / next lesson', 'clock'],
+  ['widgets', 'Widgets', 'layout-grid'],
   ['focus', 'Focus timer', 'timer'], ['checkin', 'Study check-in', 'lightbulb'], ['record', 'Record next lesson', 'mic'],
   ['messages', 'New messages', 'messages-square'], ['homework', 'Homework due', 'list-checks'], ['study', 'Study plan for today', 'graduation-cap'],
   ['class', 'New from your class', 'users'], ['iserv', 'IServ notifications', 'bell'], ['news', 'School news', 'newspaper'],
   ['lessons', 'Lessons of the day', 'calendar-days'], ['exams', 'Upcoming exams', 'award'],
 ];
 const HOME_DEFAULT_OFF = new Set(['class']);
+// blocks a new version adds that should show up for everyone (also with a custom Home layout)
+const NEW_ON = new Set(['widgets']);
 export const MENU_TILES = ['calendar', 'iserv', 'ai', 'grades', 'attendance', 'recorder', 'msgs', 'account', 'class', 'customize', 'browse', 'holidays', 'directions', 'focus', 'notif-settings', 'pc', 'links', 'gallery'];
 const lay = () => S.settings.layout || {};
 function saveLayout(part, v) {
@@ -30,7 +33,7 @@ export function homeLayout() {
   if (!saved) return all.map((id) => ({ id, on: !HOME_DEFAULT_OFF.has(id) }));
   const out = saved.filter((x) => all.includes(x.id));
   // blocks this version added: put them where they belong by default, turned off if the user had a custom list
-  all.forEach((id, i) => { if (!out.some((x) => x.id === id)) out.splice(Math.min(i, out.length), 0, { id, on: false }); });
+  all.forEach((id, i) => { if (!out.some((x) => x.id === id)) out.splice(Math.min(i, out.length), 0, { id, on: NEW_ON.has(id) }); });
   return out;
 }
 export const tasksOpts = () => ({ ai: true, meta: true, icons: true, filter: 'open', compact: false, ...(lay().tasks || {}) });

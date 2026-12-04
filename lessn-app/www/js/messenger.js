@@ -26,7 +26,7 @@ async function loadConvs() {
 async function loadMessages(id, before) {
   const j = await api(`/api/convs/${id}/messages${before ? `?before=${before}` : ''}`);
   const cur = M.msgs[id] || [];
-  M.msgs[id] = before ? [...j.messages, ...cur] : j.messages;
+  M.msgs[id] = before ? [...j.messages.filter((m) => !cur.some((x) => x.id === m.id)), ...cur] : j.messages;
   M.more[id] = j.messages.length >= 60;
   M.reads[id] = Object.fromEntries(j.reads.map((r) => [r.account_id, r.last_read]));
 }
@@ -38,7 +38,14 @@ async function catchUp(id) {
 }
 function upsertMsg(m) {
   const list = M.msgs[m.conv];
-  if (list) { const i = list.findIndex((x) => x.id === m.id); if (i >= 0) list[i] = m; else list.push(m); }
+  if (list) {
+    const i = list.findIndex((x) => x.id === m.id);
+    if (i >= 0) { m._k = list[i]._k; list[i] = m; } else {
+      // my own message coming back from the server replaces its "sending…" copy in place (no jump)
+      const tmp = m.from?.id === myId() ? list.findIndex((x) => x.pending && x.text === m.text && x.kind === m.kind) : -1;
+      if (tmp >= 0) { m._k = list[tmp]._k; list[tmp] = m; } else list.push(m);
+    }
+  }
   const c = conv(m.conv);
   if (c && (!c.last || c.last.id <= m.id)) { c.last = m; c.updated = m.created; }
 }
@@ -58,7 +65,8 @@ function onEvent(ev) {
       const mine = ev.message.from?.id === myId();
       if (!c) { loadConvs(); return; }
       if (!mine) {
-        if (S.view === 'msg-room' && M.cur === c.id && !document.hidden) markRead(c.id);
+        if (M.cur === c.id && document.querySelector('.lm-room') && !atBottom()) { M.newBelow = (M.newBelow || 0) + 1; }
+        if ((S.view === 'msg-room' || document.querySelector('.lm-split .lm-room')) && M.cur === c.id && !document.hidden) markRead(c.id);
         else { c.unread = (c.unread || 0) + 1; if (!c.me?.muted && ev.message.kind !== 'system') toast(`${ev.message.from?.name || c.name}: ${preview(ev.message)}`.slice(0, 90)); }
         delete M.typing[c.id];
       }
@@ -151,7 +159,7 @@ export function msgHomeBlock() {
 
 // ------------------------------------------------------------ one chat
 async function openConv(id) {
-  M.cur = id; M.reply = null; M.edit = null;
+  M.cur = id; M.reply = null; M.edit = null; M.newBelow = 0; painted.conv = null;
   if (isDesk()) { if (S.view === 'msgs') render(); else setView('msgs', 'left'); } else setView('msg-room', 'left');
   if (!M.msgs[id]) { try { await loadMessages(id); } catch (e) { toast(t(e.message), 'err'); } }
   paintMsgs(true);
@@ -162,6 +170,7 @@ export function roomTitle() { const c = conv(); return c ? c.name : t('Chat'); }
 export function viewRoom() {
   const c = conv();
   if (!c) return emptyState('message-square', t('No chat selected'));
+  painted.conv = null;
   setTimeout(() => paintMsgs(true), 0);
   const other = c.kind === 'dm' ? c.members.find((m) => m.id !== myId()) : null;
   const sub = c.kind === 'dm' ? (other?.online ? t('online') : other?.status || '') : t('{n} members', { n: c.members.length });
@@ -172,6 +181,7 @@ export function viewRoom() {
     ${c.call ? `<button class="lm-callbar" data-act="lm-join">${icon('video')}<span>${esc(t('A call is running'))}</span><b>${esc(t('Join'))}</b></button>` : ''}
     <div class="chat"><div id="lm-msgs" class="msgs">${skeleton(4)}</div><div id="lm-typing" class="lm-typing"></div></div>
     <div class="composer-dock">
+      <button id="lm-jump" class="lm-jump" data-act="lm-jump" aria-label="${esc(t('Newest messages'))}" hidden>${icon('chevron-down')}<b id="lm-jump-n"></b></button>
       <div id="lm-reply" class="lm-reply" hidden></div>
       <div id="lm-voice" class="voice-bar" hidden><span class="rec-dot"></span><b id="lm-voice-time">0:00</b><span class="vb-hint">${esc(t('Recording voice message'))}</span>
         <button type="button" class="icon-btn" data-act="lm-voice-cancel" aria-label="${esc(t('Delete'))}">${icon('trash-2')}</button>
@@ -180,7 +190,9 @@ export function viewRoom() {
         <button type="button" class="attach" data-act="lm-attach" aria-label="${esc(t('Attach'))}">${icon('plus')}</button>
         <button type="button" class="attach emoji" data-act="lm-emoji" aria-label="${esc(t('Emoji'))}">😊</button>
         <textarea id="lm-input" rows="1" placeholder="${esc(t('Message'))}" enterkeyhint="send"></textarea>
-        <button type="button" class="send mic" data-act="lm-voice" aria-label="${esc(t('Voice message'))}">${icon('mic')}</button>
+        <div class="lm-rec-inline" aria-live="polite"><span class="rec-dot"></span><b id="lm-rec-time">0:00</b><span class="lm-slide">${icon('chevron-left')}${esc(t('Slide to cancel'))}</span></div>
+        <span class="lm-lock" aria-hidden="true">${icon('lock')}${icon('chevron-up')}</span>
+        <button type="button" class="send mic" id="lm-mic" aria-label="${esc(t('Hold to record a voice message'))}">${icon('mic')}</button>
         <button class="send txt-send" aria-label="${esc(t('Send'))}">${icon('send')}</button>
       </form>
       <input type="file" id="lm-photo" accept="image/*,video/*" multiple hidden><input type="file" id="lm-camera" accept="image/*" capture="environment" hidden><input type="file" id="lm-file" multiple hidden>
@@ -199,7 +211,7 @@ function msgHtml(m, prev, c) {
   else {
     if (m.kind === 'image' && m.file) body += `<button class="lm-img" data-act="lm-view" data-id="${m.id}"><img src="${esc(fileUrl(m.file.id))}" alt="" loading="lazy"></button>`;
     if (m.kind === 'video' && m.file) body += `<video class="lm-video" src="${esc(fileUrl(m.file.id))}" controls preload="metadata"></video>`;
-    if (m.kind === 'voice' && m.file) body += `<audio class="lm-audio" src="${esc(fileUrl(m.file.id))}" controls preload="none"></audio>`;
+    if (m.kind === 'voice' && m.file) body += voiceHtml(m);
     if (m.kind === 'file' && m.file) body += `<button class="lm-file" data-act="lm-view" data-id="${m.id}">${icon('file')}<span><b>${esc(m.file.name)}</b><small>${esc(size(m.file.size))}</small></span>${icon('download')}</button>`;
     if (m.kind === 'poll') {
       const total = (m.meta.options || []).reduce((n, o) => n + o.votes.length, 0) || 1;
@@ -209,20 +221,26 @@ function msgHtml(m, prev, c) {
   }
   const reacts = Object.entries(m.reactions || {}).filter(([, ids]) => ids.length);
   const readByAll = me && c.members.filter((x) => x.id !== myId()).every((x) => (M.reads[c.id]?.[x.id] || 0) >= m.id);
-  return `${sep}<div class="msg ${me ? 'me' : 'them'} ${first ? 'first' : ''}" data-mid="${m.id}">
+  return `${sep}<div class="msg ${me ? 'me' : 'them'} ${first ? 'first' : ''} ${m.pending ? 'pending' : ''}" data-mid="${m.id}"><span class="lm-swipe-ic">${icon('reply')}</span>
     ${!me && c.kind !== 'dm' ? (first ? avatar(m.from?.name, m.from?.color, false, 'small') : '<span class="lm-av small ghost"></span>') : ''}
     <div class="bubble ${m.kind}" data-act="lm-menu" data-id="${m.id}">
       ${!me && c.kind !== 'dm' && first ? `<span class="who" style="--c:${esc(m.from?.color || colorFor(m.from?.name || ''))}">${esc(m.from?.name || '')}</span>` : ''}
       ${m.meta?.forwarded ? `<span class="lm-fwd">${icon('reply', 'mini')}${esc(t('Forwarded'))}</span>` : ''}
-      ${reply ? `<span class="lm-quote"><b>${esc(reply.from?.name || '')}</b>${esc(preview(reply).slice(0, 90))}</span>` : ''}
+      ${reply ? `<span class="lm-quote" data-act="lm-goto" data-id="${reply.id}"><b>${esc(reply.from?.name || '')}</b>${esc(preview(reply).slice(0, 90))}</span>` : ''}
       ${body}
-      <small>${m.pinned ? icon('star', 'mini') : ''}${m.edited && !m.deleted ? `${esc(t('edited'))} · ` : ''}${esc(new Date(m.created).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}${me ? `<i class="ticks ${readByAll ? 'read' : ''}">${icon('check', 'mini')}${readByAll ? icon('check', 'mini') : ''}</i>` : ''}</small>
+      <small>${m.pinned ? icon('star', 'mini') : ''}${m.edited && !m.deleted ? `${esc(t('edited'))} · ` : ''}${esc(new Date(m.created).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}${me ? (m.pending ? `<i class="ticks">${icon('clock', 'mini')}</i>` : `<i class="ticks ${readByAll ? 'read' : ''}">${icon('check', 'mini')}${readByAll ? icon('check', 'mini') : ''}</i>`) : ''}</small>
     </div>
+    ${isDesk() && !m.pending ? `<button class="lm-hover-reply" data-act="lm-do" data-do="reply" data-id="${m.id}" aria-label="${esc(t('Reply'))}">${icon('reply')}</button>` : ''}
     ${reacts.length ? `<div class="lm-reacts">${reacts.map(([e, ids]) => `<button class="${ids.includes(myId()) ? 'on' : ''}" data-act="lm-react" data-id="${m.id}" data-e="${esc(e)}">${esc(e)}${ids.length > 1 ? ` ${ids.length}` : ''}</button>`).join('')}</div>` : ''}
   </div>`;
 }
 const linkify = (s) => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
-function paintMsgs(toBottom = false) {
+const painted = { conv: null };
+const keyOf = (m) => m._k || (m._k = `m${m.id}`);
+const chatBox = () => document.querySelector('.lm-room .chat');
+const atBottom = () => { const sc = chatBox(); return !sc || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 140; };
+/** Draws the messages. Only messages that changed are redrawn, so images, voice players and the scroll position stay put. */
+function paintMsgs(toBottom = false, keepFromBottom = null) {
   const box = $('#lm-msgs');
   const c = conv();
   if (!box || !c) return;
@@ -230,8 +248,34 @@ function paintMsgs(toBottom = false) {
   if (!list) return;
   const sc = box.closest('.chat') || box;
   const near = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160;
-  box.innerHTML = `${M.more[c.id] ? `<button class="btn small ghost center-btn" data-act="lm-more">${esc(t('Earlier messages'))}</button>` : ''}${list.length ? list.map((m, i) => msgHtml(m, list[i - 1], c)).join('') : `<div class="lm-empty">${icon('messages-square')}<p>${esc(t('Say hi! 👋'))}</p></div>`}`;
-  if (toBottom || near) sc.scrollTop = sc.scrollHeight;
+  const fresh = painted.conv !== c.id || !box.querySelector(':scope > .lm-top');
+  const top = `<div class="lm-top-load">${M.more[c.id] ? `<span class="spin-dot"></span>${esc(t('Loading earlier messages…'))}` : `<span class="lm-begin">${icon('lock', 'mini')}${esc(t('Only the people in this chat can read these messages.'))}</span>`}</div>`;
+  if (fresh) {
+    box.innerHTML = `<div class="lm-top">${top}</div>${list.map((m, i) => `<div class="lm-it" data-k="${keyOf(m)}">${msgHtml(m, list[i - 1], c)}</div>`).join('')}${list.length ? '' : `<div class="lm-empty">${icon('messages-square')}<p>${esc(t('Say hi! 👋'))}</p></div>`}`;
+    box.querySelectorAll(':scope > .lm-it').forEach((el, i) => { el._h = msgHtml(list[i], list[i - 1], c); });
+    painted.conv = c.id;
+    sc.onscroll = onChatScroll;
+  } else {
+    box.querySelector(':scope > .lm-top').innerHTML = top;
+    box.querySelector(':scope > .lm-empty')?.remove();
+    const old = new Map([...box.querySelectorAll(':scope > .lm-it')].map((el) => [el.dataset.k, el]));
+    let prev = box.querySelector(':scope > .lm-top');
+    list.forEach((m, i) => {
+      const h = msgHtml(m, list[i - 1], c);
+      const k = keyOf(m);
+      let el = old.get(k);
+      if (el) { old.delete(k); if (el._h !== h) { el.innerHTML = h; el._h = h; } } else {
+        el = document.createElement('div'); el.className = 'lm-it'; el.dataset.k = k; el.innerHTML = h; el._h = h;
+        if (keepFromBottom == null) el.classList.add('new');
+      }
+      if (prev.nextElementSibling !== el) prev.after(el);
+      prev = el;
+    });
+    old.forEach((el) => el.remove());
+  }
+  if (keepFromBottom != null) sc.scrollTop = sc.scrollHeight - keepFromBottom;
+  else if (toBottom || near) { sc.scrollTop = sc.scrollHeight; M.newBelow = 0; }
+  paintJump();
   const pinned = list.filter((m) => m.pinned && !m.deleted).pop();
   let pin = $('#lm-pin');
   if (pinned) {
@@ -239,6 +283,34 @@ function paintMsgs(toBottom = false) {
     pin.dataset.act = 'lm-goto'; pin.dataset.id = pinned.id;
     pin.innerHTML = `${icon('star')}<span>${esc(preview(pinned).slice(0, 90))}</span>`;
   } else pin?.remove();
+}
+function paintJump() {
+  const j = $('#lm-jump');
+  if (!j) return;
+  const show = !atBottom();
+  j.hidden = !show;
+  if (!show) M.newBelow = 0;
+  const n = $('#lm-jump-n');
+  if (n) n.textContent = M.newBelow ? String(M.newBelow) : '';
+}
+/** Scrolling up loads earlier messages by itself (no button); the view stays where it was. */
+let olderBusy = false;
+async function loadOlder() {
+  const id = M.cur;
+  if (olderBusy || !M.more[id]) return;
+  olderBusy = true;
+  const sc = chatBox();
+  try {
+    await loadMessages(id, M.msgs[id][0]?.id);
+    if (M.cur === id && sc) paintMsgs(false, sc.scrollHeight - sc.scrollTop);
+  } catch { /* offline: try again on the next scroll */ }
+  setTimeout(() => { olderBusy = false; }, 250);
+}
+function onChatScroll() {
+  const sc = chatBox();
+  if (!sc) return;
+  if (sc.scrollTop < 400) loadOlder();
+  paintJump();
 }
 function paintTyping() {
   const el = $('#lm-typing');
@@ -269,6 +341,42 @@ export function msgInput(el) {
   if (el.id === 'lm-user-q') { searchUsers(el.value.trim()); return true; }
   return false;
 }
+// swipe a message to the right to reply (like WhatsApp)
+const SW = { el: null };
+document.addEventListener('pointerdown', (e) => { window.__lessnLastX = e.clientX; }, true);
+document.addEventListener('touchstart', (e) => {
+  const el = e.target.closest('.lm-room .msg[data-mid]');
+  if (!el || e.touches.length !== 1 || el.classList.contains('pending') || e.target.closest('.vp-wave, a, video')) { SW.el = null; return; }
+  Object.assign(SW, { el, x: e.touches[0].clientX, y: e.touches[0].clientY, dir: null, d: 0 });
+  // hold a message for the menu (reactions, reply, copy, …)
+  clearTimeout(SW.long);
+  if (!e.target.closest('button, .lm-quote')) SW.long = setTimeout(() => { if (SW.el === el && !SW.dir) { SW.el = null; el.classList.add('held'); setTimeout(() => el.classList.remove('held'), 300); msgMenu(el.dataset.mid); } }, 430);
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!SW.el) return;
+  const dx = e.touches[0].clientX - SW.x; const dy = e.touches[0].clientY - SW.y;
+  if (!SW.dir && Math.abs(dx) + Math.abs(dy) > 10) { SW.dir = Math.abs(dx) > Math.abs(dy) * 1.3 && dx > 0 ? 'h' : 'v'; clearTimeout(SW.long); }
+  if (SW.dir !== 'h') return;
+  SW.d = Math.max(0, Math.min(84, dx * 0.62));
+  SW.el.style.transition = 'none';
+  SW.el.style.setProperty('--sw', `${SW.d}px`);
+  SW.el.classList.toggle('sw-ready', SW.d > 54);
+}, { passive: true });
+const swipeEnd = () => {
+  clearTimeout(SW.long);
+  const el = SW.el;
+  if (!el) return;
+  SW.el = null;
+  if (SW.dir !== 'h') return;
+  el.style.transition = '';
+  el.style.setProperty('--sw', '0px');
+  const go = SW.d > 54;
+  el.classList.remove('sw-ready');
+  if (go) { M.reply = Number(el.dataset.mid); M.edit = null; paintReply(); $('#lm-input')?.focus(); }
+};
+document.addEventListener('touchend', swipeEnd);
+document.addEventListener('touchcancel', swipeEnd);
+document.addEventListener('contextmenu', (e) => { const b = e.target.closest('.lm-room .msg[data-mid]'); if (b) { e.preventDefault(); if (!matchMedia('(pointer: coarse)').matches) msgMenu(b.dataset.mid); } });
 document.addEventListener('submit', (e) => { if (e.target.id === 'lm-composer') { e.preventDefault(); sendText(); } });
 document.addEventListener('dblclick', (e) => { const b = e.target.closest('.lm-room .bubble[data-id]'); if (b && !getSelection()?.toString()) msgAction('lm-react', { id: b.dataset.id, e: '❤️' }); });
 document.addEventListener('keydown', (e) => { if (e.target.id === 'lm-input' && e.key === 'Enter' && !e.shiftKey && (S.settings.msgEnter !== false) && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); sendText(); } });
@@ -278,12 +386,26 @@ async function sendText() {
   if (!text) return;
   el.value = ''; el.style.height = 'auto';
   try {
-    if (M.edit) { const j = await api(`/api/messages/${M.edit}`, { method: 'PATCH', body: { text } }); upsertMsg(j.message); M.edit = null; } else {
-      const j = await api(`/api/convs/${M.cur}/messages`, { method: 'POST', body: { text, replyTo: M.reply || undefined } });
-      upsertMsg(j.message);
-    }
-    M.reply = null; paintReply(); paintMsgs(true);
-  } catch (e) { el.value = text; toast(t(e.message), 'err'); }
+    if (M.edit) { const j = await api(`/api/messages/${M.edit}`, { method: 'PATCH', body: { text } }); upsertMsg(j.message); M.edit = null; M.reply = null; paintReply(); paintMsgs(true); return; }
+  } catch (e) { el.value = text; toast(t(e.message), 'err'); return; }
+  // shown right away with a clock; the server's copy replaces it in place
+  const id = M.cur;
+  const tmp = { id: Number.MAX_SAFE_INTEGER - Date.now(), conv: id, kind: 'text', text, pending: true, created: Date.now(), from: { id: myId(), name: account()?.me?.name || '' }, replyTo: M.reply || null, reactions: {} };
+  const replyTo = M.reply;
+  (M.msgs[id] ||= []).push(tmp);
+  M.reply = null; paintReply(); paintMsgs(true);
+  try {
+    const j = await api(`/api/convs/${id}/messages`, { method: 'POST', body: { text, replyTo: replyTo || undefined } });
+    const list = M.msgs[id];
+    const i = list.indexOf(tmp);
+    if (i >= 0) { if (list.some((x) => x.id === j.message.id)) list.splice(i, 1); else { j.message._k = tmp._k; list[i] = j.message; } }
+    upsertMsg(j.message);
+    if (M.cur === id) paintMsgs();
+  } catch (e) {
+    M.msgs[id] = M.msgs[id].filter((x) => x !== tmp);
+    if (M.cur === id) { paintMsgs(); if (!el.value) el.value = text; }
+    toast(t(e.message), 'err');
+  }
 }
 async function uploadFile(file, extra = {}) {
   const r = await api('/api/files', { method: 'POST', raw: file, headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Name': encodeURIComponent(file.name || 'file') }, timeout: 300000 });
@@ -291,7 +413,7 @@ async function uploadFile(file, extra = {}) {
 }
 async function sendFiles(files, opts = {}) {
   for (const f of files) {
-    toast(t('Sending {name}', { name: f.name || t('file') }));
+    if (!opts.voice) toast(t('Sending {name}', { name: f.name || t('file') }));
     try {
       const up = await uploadFile(f, opts.duration ? { duration: opts.duration } : {});
       const j = await api(`/api/convs/${M.cur}/messages`, { method: 'POST', body: { text: '', file: up, voice: !!opts.voice, replyTo: M.reply || undefined } });
@@ -308,22 +430,41 @@ function paintReply() {
 }
 
 // ------------------------------------------------------------ voice messages
-const V = { rec: null, chunks: [], start: 0, timer: null, stream: null };
+// Phone: hold the mic to record, let go to send, slide left to cancel, slide up to lock (hands free).
+// PC (mouse): a click starts a locked recording with send / delete buttons.
+const V = { rec: null, chunks: [], start: 0, timer: null, stream: null, hold: null, locked: false };
+const fmtSec = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 async function voiceStart() {
+  if (V.rec || V.starting) return false;
+  V.starting = true;
   try {
-    V.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((x) => window.MediaRecorder?.isTypeSupported?.(x)) || '';
     V.rec = new MediaRecorder(V.stream, mime ? { mimeType: mime } : {});
     V.chunks = [];
     V.rec.ondataavailable = (e) => { if (e.data.size) V.chunks.push(e.data); };
     V.rec.start(250);
     V.start = Date.now();
-    $('#lm-voice').hidden = false; $('#lm-composer').hidden = true;
-    V.timer = setInterval(() => { const s = Math.round((Date.now() - V.start) / 1000); const el = $('#lm-voice-time'); if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= 600) voiceStop(true); }, 500);
-  } catch { toast(t('Microphone permission is needed'), 'err'); }
+    clearInterval(V.timer);
+    V.timer = setInterval(() => {
+      const s = (Date.now() - V.start) / 1000;
+      for (const id of ['lm-voice-time', 'lm-rec-time']) { const el = document.getElementById(id); if (el) el.textContent = fmtSec(s); }
+      if (s >= 600) voiceStop(true);
+    }, 250);
+    return true;
+  } catch { toast(t('Microphone permission is needed'), 'err'); return false; } finally { V.starting = false; }
+}
+function voiceLocked() {
+  V.locked = true;
+  $('#lm-composer')?.classList.remove('recording', 'cancel');
+  const bar = $('#lm-voice'); if (bar) bar.hidden = false;
+  const comp = $('#lm-composer'); if (comp) comp.hidden = true;
 }
 async function voiceStop(send) {
   clearInterval(V.timer);
+  $('#lm-composer')?.classList.remove('recording', 'cancel', 'lock-near');
+  if ($('#lm-voice')) { $('#lm-voice').hidden = true; $('#lm-composer').hidden = false; }
+  V.locked = false;
   if (!V.rec) return;
   const done = new Promise((r) => { V.rec.onstop = r; });
   V.rec.stop(); await done;
@@ -331,10 +472,87 @@ async function voiceStop(send) {
   const dur = Math.round((Date.now() - V.start) / 1000);
   const type = V.rec.mimeType || 'audio/webm';
   V.rec = null;
-  if ($('#lm-voice')) { $('#lm-voice').hidden = true; $('#lm-composer').hidden = false; }
-  if (!send || dur < 1) return;
+  if (!send) return;
+  if (dur < 1) { toast(t('Hold the microphone to record, let go to send')); return; }
   const ext = /ogg/.test(type) ? 'ogg' : /mp4/.test(type) ? 'm4a' : 'webm';
   sendFiles([new File(V.chunks, `voice-${Date.now()}.${ext}`, { type: type.split(';')[0] })], { voice: true, duration: dur });
+}
+document.addEventListener('pointerdown', async (e) => {
+  const mic = e.target.closest('#lm-mic');
+  if (!mic || e.button > 0) return;
+  e.preventDefault();
+  if (e.pointerType === 'mouse') { if (await voiceStart()) voiceLocked(); return; }
+  V.hold = { id: e.pointerId, x: e.clientX, y: e.clientY, up: false };
+  try { mic.setPointerCapture(e.pointerId); } catch { /* old WebView */ }
+  $('#lm-composer')?.classList.add('recording');
+  const rec = document.getElementById('lm-rec-time'); if (rec) rec.textContent = '0:00';
+  const ok = await voiceStart();
+  if (!ok) { $('#lm-composer')?.classList.remove('recording'); V.hold = null; return; }
+  if (V.hold?.up) { const h = V.hold; V.hold = null; voiceStop(!h.cancel); } // let go while the microphone was still starting
+});
+document.addEventListener('pointermove', (e) => {
+  const h = V.hold;
+  if (!h || e.pointerId !== h.id) return;
+  const dx = e.clientX - h.x; const dy = e.clientY - h.y;
+  const comp = $('#lm-composer');
+  comp?.style.setProperty('--slide', `${Math.min(0, Math.max(-140, dx))}px`);
+  comp?.classList.toggle('cancel', dx < -70);
+  comp?.classList.toggle('lock-near', dy < -40);
+  if (dx < -110) { h.cancel = true; h.up = true; V.hold = null; comp?.style.setProperty('--slide', '0px'); if (V.rec) voiceStop(false); else comp?.classList.remove('recording', 'cancel'); }
+  else if (dy < -80) { V.hold = null; comp?.style.setProperty('--slide', '0px'); if (V.rec) voiceLocked(); else h.lock = true; }
+});
+const holdEnd = (e) => {
+  const h = V.hold;
+  if (!h || e.pointerId !== h.id) return;
+  $('#lm-composer')?.style.setProperty('--slide', '0px');
+  if (!V.rec) { h.up = true; return; }
+  V.hold = null;
+  voiceStop(e.type !== 'pointercancel');
+};
+document.addEventListener('pointerup', holdEnd);
+document.addEventListener('pointercancel', holdEnd);
+
+// one player for all voice messages (like WhatsApp: play, progress, speed)
+const bars = (id) => { let x = Number(id) || 7; return Array.from({ length: 30 }, () => { x = (x * 9301 + 49297) % 233280; return 22 + Math.round((x / 233280) * 78); }); };
+function voiceHtml(m) {
+  const dur = Number(m.file?.duration || m.meta?.duration) || 0;
+  return `<div class="lm-vp" data-vp="${m.id}" data-src="${esc(fileUrl(m.file.id))}">
+    <button class="vp-btn" data-act="lm-play" data-id="${m.id}" aria-label="${esc(t('Play'))}">${icon('play')}</button>
+    <div class="vp-wave" data-act="lm-seek" data-id="${m.id}">${bars(m.id).map((h) => `<i style="height:${h}%"></i>`).join('')}</div>
+    <span class="vp-meta"><small class="vp-time">${dur ? fmtSec(dur) : '0:00'}</small><button class="vp-speed" data-act="lm-speed">1×</button></span></div>`;
+}
+const P = { audio: null, id: null, speed: 1 };
+function vpPaint() {
+  document.querySelectorAll('.lm-vp').forEach((el) => {
+    const on = el.dataset.vp === String(P.id);
+    const a = P.audio;
+    el.classList.toggle('playing', on && a && !a.paused);
+    const pct = on && a?.duration ? (a.currentTime / a.duration) * 100 : 0;
+    el.style.setProperty('--p', `${pct}%`);
+    const btn = el.querySelector('.vp-btn'); if (btn) btn.innerHTML = icon(on && a && !a.paused ? 'pause' : 'play');
+    if (on && a) { const tm = el.querySelector('.vp-time'); if (tm) tm.textContent = fmtSec(a.paused && !a.currentTime ? a.duration || 0 : a.currentTime); }
+    const sp = el.querySelector('.vp-speed'); if (sp) sp.textContent = `${P.speed}×`;
+  });
+}
+function vpPlay(id) {
+  const el = document.querySelector(`.lm-vp[data-vp="${id}"]`);
+  if (!el) return;
+  if (P.id === Number(id) && P.audio) { if (P.audio.paused) P.audio.play().catch(() => {}); else P.audio.pause(); vpPaint(); return; }
+  P.audio?.pause();
+  const a = new Audio(el.dataset.src);
+  a.playbackRate = P.speed;
+  P.audio = a; P.id = Number(id);
+  a.ontimeupdate = vpPaint; a.onpause = vpPaint; a.onplay = vpPaint;
+  a.onended = () => {
+    // like WhatsApp: the next voice message from the same person plays by itself
+    const list = M.msgs[M.cur] || [];
+    const i = list.findIndex((x) => x.id === P.id);
+    const next = list.slice(i + 1).find((x) => !x.deleted);
+    P.audio = null; P.id = null; vpPaint();
+    if (next?.kind === 'voice') vpPlay(next.id);
+  };
+  a.play().catch(() => toast(t('Could not play this voice message'), 'err'));
+  vpPaint();
 }
 
 // ------------------------------------------------------------ menus and sheets
@@ -476,7 +694,7 @@ async function convPatch(body) {
 }
 
 // ------------------------------------------------------------ calls (WebRTC mesh: everyone connects to everyone, fine for small groups)
-const C = { conv: null, call: null, video: false, local: null, screen: null, peers: new Map(), muted: false, camOff: false, states: {}, started: 0, timer: null, ringing: null };
+const C = { conv: null, call: null, video: false, local: null, screen: null, peers: new Map(), muted: false, camOff: false, states: {}, started: 0, timer: null, ringing: null, phase: '', min: false, front: true };
 const pcConfig = () => ({ iceServers: M.ice || [{ urls: 'stun:stun.l.google.com:19302' }] });
 async function startCall(video, join = false) {
   const c = conv();
@@ -485,14 +703,19 @@ async function startCall(video, join = false) {
   try {
     C.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false });
   } catch { toast(t('Camera or microphone permission is needed'), 'err'); return; }
-  Object.assign(C, { conv: c.id, video, muted: false, camOff: !video, started: Date.now() });
+  Object.assign(C, { conv: c.id, video, muted: false, camOff: !video, started: Date.now(), connectedAt: 0, phase: join ? 'connecting' : 'calling', min: false, front: true, hand: false, dm: c.kind === 'dm' });
   window.__lessnInCall = true;
+  callUi();
+  if (!join) tone('back');
   try {
     const j = await api(`/api/convs/${c.id}/call`, { method: 'POST', body: { action: join ? 'join' : 'start', video } });
     C.call = j.call; M.ice = j.iceServers || M.ice;
-    callUi();
+    if (!j.others.length && !join) { C.phase = 'ringing'; paintCall(); }
     // the newcomer calls everyone who is already in the call
     for (const other of j.others) await connect(other, true);
+    // nobody answers a direct call within 45 s: hang up like a phone
+    clearTimeout(C.noAnswer);
+    C.noAnswer = setTimeout(() => { if (C.conv === c.id && !C.peers.size) endCall(true, t('No answer')); }, 45000);
   } catch (e) { toast(t(e.message), 'err'); endCall(false); }
 }
 function peer(id) {
@@ -510,7 +733,11 @@ function peer(id) {
     e.track.onunmute = () => tileState(id); e.track.onmute = () => tileState(id); e.track.onended = () => tileState(id);
     paintCall();
   };
-  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) { C.peers.delete(id); paintCall(); } else paintCall(); };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'connected' && C.phase !== 'live') { C.phase = 'live'; C.connectedAt = Date.now(); stopTone(); clearTimeout(C.noAnswer); }
+    if (['failed', 'closed'].includes(pc.connectionState)) { C.peers.delete(id); if (C.dm && !C.peers.size && C.phase === 'live') { endCall(true); return; } }
+    paintCall();
+  };
   return p;
 }
 async function connect(id, offer) {
@@ -521,10 +748,10 @@ const signal = (to, data) => api(`/api/convs/${C.conv}/call`, { method: 'POST', 
 async function callEvent(ev) {
   const c = conv(ev.conv);
   if (ev.type === 'call-end') { if (c) c.call = null; if (C.conv === ev.conv) endCall(false); if (C.ringing?.conv === ev.conv) stopRing(); paint(ev.conv); if (S.view === 'msg-room') render(); return; }
-  if (ev.type === 'call-decline') { if (C.conv === ev.conv) toast(t('{name} declined', { name: ev.name })); return; }
+  if (ev.type === 'call-decline') { if (C.conv === ev.conv) { if (C.dm && !C.peers.size) endCall(true, t('Declined')); else toast(t('{name} declined', { name: ev.name })); } return; }
   if (C.conv !== ev.conv) { if (c && ev.type === 'call-join') { c.call = c.call || { people: [] }; } return; }
-  if (ev.type === 'call-join') { toast(t('{name} joined', { name: ev.name })); paintCall(); }
-  if (ev.type === 'call-leave') { const p = C.peers.get(ev.user); p?.pc.close(); C.peers.delete(ev.user); paintCall(); }
+  if (ev.type === 'call-join') { if (C.phase !== 'live') { C.phase = 'connecting'; stopTone(); } else if (!C.dm) toast(t('{name} joined', { name: ev.name })); paintCall(); }
+  if (ev.type === 'call-leave') { const p = C.peers.get(ev.user); p?.pc.close(); C.peers.delete(ev.user); if (C.dm && !C.peers.size) { endCall(true); return; } paintCall(); }
   if (ev.type === 'call-state') { C.states[ev.user] = ev.state; paintCall(); }
   if (ev.type === 'call-signal') {
     const p = peer(ev.from);
@@ -541,52 +768,189 @@ async function callEvent(ev) {
     } catch (e) { console.warn('call', e); }
   }
 }
-function endCall(tellServer = true) {
+// tones made in the browser: ringback while calling (like a phone line) and the ringtone for incoming calls
+const Tone = { ctx: null, timer: null };
+function tone(kind) {
+  stopTone();
+  try {
+    const ctx = Tone.ctx || (Tone.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    ctx.resume?.();
+    const beep = (f, at, dur, vol) => {
+      const g = ctx.createGain(); g.gain.value = 0; g.connect(ctx.destination);
+      const t0 = ctx.currentTime + at;
+      g.gain.setTargetAtTime(vol, t0, 0.015); g.gain.setTargetAtTime(0, t0 + dur, 0.03);
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(g); o.start(t0); o.stop(t0 + dur + 0.25);
+    };
+    const play = kind === 'ring'
+      ? () => { [0, 0.2, 0.4, 0.6].forEach((at, i) => beep(i % 2 ? 784 : 1047, at, 0.16, 0.09)); [1.2, 1.4, 1.6, 1.8].forEach((at, i) => beep(i % 2 ? 784 : 1047, at, 0.16, 0.09)); }
+      : () => beep(425, 0, 1, 0.05);
+    play();
+    Tone.timer = setInterval(play, kind === 'ring' ? 3200 : 4000);
+  } catch { /* no audio */ }
+}
+function stopTone() { clearInterval(Tone.timer); Tone.timer = null; }
+
+function endCall(tellServer = true, reason = '') {
   if (tellServer && C.conv) api(`/api/convs/${C.conv}/call`, { method: 'POST', body: { action: 'leave' } }).catch(() => {});
+  stopTone(); clearTimeout(C.noAnswer); clearTimeout(C.uiTimer);
   for (const p of C.peers.values()) p.pc.close();
   C.peers.clear();
   C.local?.getTracks().forEach((x) => x.stop()); C.screen?.getTracks().forEach((x) => x.stop());
-  Object.assign(C, { conv: null, call: null, local: null, screen: null, states: {} });
-  clearInterval(C.timer);
+  const c = conv(C.conv);
+  const secs = C.connectedAt ? Math.round((Date.now() - C.connectedAt) / 1000) : 0;
+  Object.assign(C, { conv: null, call: null, local: null, screen: null, states: {}, phase: '', min: false });
+  clearInterval(C.timer); clearInterval(C.levelTimer);
   window.__lessnInCall = false;
-  document.getElementById('call-root')?.remove();
+  document.documentElement.classList.remove('call-min');
+  const root = document.getElementById('call-root');
+  if (!root) return;
+  // a short "call ended" screen like on a phone
+  root.classList.remove('min');
+  root.classList.add('ended');
+  root.innerHTML = `<div class="cl-bg" style="--c:${esc(c?.color || colorFor(c?.name || 'x'))}"></div><div class="cl-end">${avatar(c?.name, c?.color, false, 'xl')}<b>${esc(c?.name || '')}</b><small>${esc(reason || t('Call ended'))}${secs ? ` · ${fmtSec(secs)}` : ''}</small></div>`;
+  setTimeout(() => root.remove(), 1500);
 }
 function callUi() {
   let root = document.getElementById('call-root');
   if (!root) { root = document.createElement('div'); root.id = 'call-root'; root.className = 'call-root'; document.body.appendChild(root); }
+  const c = conv(C.conv);
+  root.className = 'call-root';
+  root.innerHTML = `<div class="cl-bg" style="--c:${esc(c?.color || colorFor(c?.name || 'x'))}"></div>
+    <div class="cl-stage" data-act="lm-c-ui"></div>
+    <video id="call-self" class="call-self" autoplay playsinline muted></video>
+    <div class="cl-top">
+      <button class="cl-min" data-act="lm-c-min" aria-label="${esc(t('Back to the chat'))}">${icon('chevron-down')}</button>
+      <div class="cl-title"><b>${esc(c?.name || t('Call'))}</b><small id="call-status"></small></div>
+      <span class="cl-lock">${icon('lock', 'mini')}${esc(t('Lessn call'))}</span>
+    </div>
+    <div class="cl-pill" data-act="lm-c-max">${avatar(c?.name, c?.color, false, 'small')}<span><b>${esc(c?.name || '')}</b><small id="call-pill-time"></small></span>${icon('phone')}</div>
+    <div class="cl-controls"></div>`;
+  bindSelfDrag(root.querySelector('#call-self'));
   clearInterval(C.timer);
-  C.timer = setInterval(() => { const el = document.getElementById('call-time'); if (el) { const s = Math.round((Date.now() - C.started) / 1000); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; } }, 1000);
+  C.timer = setInterval(paintStatus, 1000);
+  watchLevels();
   paintCall();
+}
+function statusText() {
+  if (C.phase === 'calling') return t('Calling…');
+  if (C.phase === 'ringing') return t('Ringing…');
+  if (C.phase === 'connecting') return t('Connecting…');
+  const s = C.connectedAt ? (Date.now() - C.connectedAt) / 1000 : 0;
+  return `${fmtSec(s)}${C.peers.size > 1 ? ` · ${t('{n} in the call', { n: C.peers.size + 1 })}` : ''}`;
+}
+function paintStatus() {
+  const st = document.getElementById('call-status'); if (st) st.textContent = statusText();
+  const pt = document.getElementById('call-pill-time'); if (pt) pt.textContent = statusText();
 }
 function paintCall() {
   const root = document.getElementById('call-root');
-  if (!root || !C.conv) return;
+  if (!root || !C.conv || root.classList.contains('ended')) return;
   const c = conv(C.conv);
-  const nameOf = (id) => c?.members.find((m) => m.id === id)?.name || '';
-  const tiles = [...C.peers.values()];
-  root.innerHTML = `<div class="call-top"><b>${esc(c?.name || t('Call'))}</b><small><span id="call-time">0:00</span> · ${esc(tiles.length ? t('{n} in the call', { n: tiles.length + 1 }) : t('Calling…'))}</small></div>
-    <div class="call-grid n${Math.min(tiles.length, 6)}">${tiles.length ? tiles.map((p) => `<div class="call-tile" data-peer="${p.id}"><video autoplay playsinline></video>${avatar(nameOf(p.id), null, false, 'big call-av')}<span class="call-name">${C.states[p.id]?.muted ? icon('mic', 'mini off') : ''}${C.states[p.id]?.hand ? '✋ ' : ''}${esc(nameOf(p.id))}</span></div>`).join('')
-    : `<div class="call-wait">${avatar(c?.name, c?.color, false, 'big pulse')}<p>${esc(t('Waiting for others to join…'))}</p></div>`}</div>
-    <video id="call-self" class="call-self ${C.camOff ? 'off' : ''}" autoplay playsinline muted></video>
-    <div class="call-bar">
-      <button class="${C.muted ? 'off' : ''}" data-act="lm-c-mute" aria-label="${esc(t('Microphone'))}">${icon('mic')}</button>
-      <button class="${C.camOff ? 'off' : ''}" data-act="lm-c-cam" aria-label="${esc(t('Camera'))}">${icon('video')}</button>
-      ${navigator.mediaDevices?.getDisplayMedia ? `<button class="${C.screen ? 'on' : ''}" data-act="lm-c-screen" aria-label="${esc(t('Share screen'))}">${icon('monitor')}</button>` : ''}
-      <button class="${C.hand ? 'on' : ''}" data-act="lm-c-hand" aria-label="${esc(t('Raise hand'))}">✋</button>
-      <button class="hang" data-act="lm-c-end" aria-label="${esc(t('Leave'))}">${icon('x')}</button>
-    </div>`;
-  const self = document.getElementById('call-self');
-  if (self) self.srcObject = C.screen || C.local;
-  for (const p of tiles) {
-    const tile = root.querySelector(`[data-peer="${p.id}"]`);
-    const v = tile?.querySelector('video');
-    if (v) { v.srcObject = p.stream; tile.classList.toggle('has-video', p.stream.getVideoTracks().some((x) => x.readyState === 'live' && !x.muted)); }
+  const member = (id) => c?.members.find((m) => m.id === id) || {};
+  const peers = [...C.peers.values()];
+  const hasVid = (p) => p.stream.getVideoTracks().some((x) => x.readyState === 'live' && !x.muted) && C.states[p.id]?.camera !== false;
+  const anyVideo = peers.some(hasVid);
+  root.classList.toggle('waiting', !peers.length);
+  root.classList.toggle('solo', peers.length === 1);
+  root.classList.toggle('many', peers.length > 1);
+  root.classList.toggle('video-mode', anyVideo || (!peers.length && !C.camOff));
+  root.classList.toggle('cam', !C.camOff);
+  root.classList.toggle('min', C.min);
+  document.documentElement.classList.toggle('call-min', !!C.min);
+  root.dataset.n = String(Math.min(peers.length, 6));
+  // the stage: one tile per person, made once (so videos don't restart), updated in place
+  const stage = root.querySelector('.cl-stage');
+  if (!peers.length) {
+    if (!stage.querySelector('.cl-wait')) stage.innerHTML = `<div class="cl-wait"><span class="cl-rings"><i></i><i></i><i></i>${avatar(c?.name, c?.color, false, 'xl')}</span></div>`;
+  } else {
+    stage.querySelector('.cl-wait')?.remove();
+    const seen = new Set();
+    for (const p of peers) {
+      seen.add(String(p.id));
+      let tile = stage.querySelector(`[data-peer="${p.id}"]`);
+      const m = member(p.id);
+      if (!tile) {
+        tile = document.createElement('div');
+        tile.className = 'call-tile'; tile.dataset.peer = p.id;
+        tile.innerHTML = `<video autoplay playsinline></video><span class="cl-tav">${avatar(m.name, m.color, false, 'xl call-av')}</span><span class="call-name"></span>`;
+        stage.appendChild(tile);
+        tile.querySelector('video').srcObject = p.stream;
+      }
+      const v = tile.querySelector('video');
+      if (v.srcObject !== p.stream) v.srcObject = p.stream;
+      tile.classList.toggle('has-video', hasVid(p));
+      const st = C.states[p.id] || {};
+      tile.querySelector('.call-name').innerHTML = `${st.muted ? icon('mic-off', 'mini off') : ''}${st.hand ? '✋ ' : ''}${esc(m.name || '')}`;
+    }
+    stage.querySelectorAll('.call-tile').forEach((el) => { if (!seen.has(el.dataset.peer)) el.remove(); });
   }
+  const self = document.getElementById('call-self');
+  if (self && self.srcObject !== (C.screen || C.local)) self.srcObject = C.screen || C.local;
+  self?.classList.toggle('off', C.camOff && !C.screen);
+  self?.classList.toggle('mirror', !C.screen && C.front);
+  // buttons with labels, like the phone app
+  const btn = (act, ic, label, cls = '') => `<div class="cl-b ${cls}"><button data-act="${act}" aria-label="${esc(label)}">${ic}</button><span>${esc(label)}</span></div>`;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  root.querySelector('.cl-controls').innerHTML = `<div class="cl-row">
+      ${btn('lm-c-mute', icon(C.muted ? 'mic-off' : 'mic'), C.muted ? t('Unmute') : t('Mute'), C.muted ? 'on' : '')}
+      ${btn('lm-c-cam', icon(C.camOff ? 'video-off' : 'video'), t('Camera'), C.camOff ? '' : 'on')}
+      ${!C.camOff && touch ? btn('lm-c-flip', icon('switch-camera'), t('Flip')) : ''}
+      ${navigator.mediaDevices?.getDisplayMedia && !touch ? btn('lm-c-screen', icon('monitor'), t('Share screen'), C.screen ? 'on' : '') : ''}
+      ${!C.dm ? btn('lm-c-hand', '✋', t('Raise hand'), C.hand ? 'on' : '') : ''}
+      ${btn('lm-c-min', icon('message-square'), t('Chat'))}
+    </div>
+    <div class="cl-hang">${btn('lm-c-end', icon('phone-off'), t('End'), 'hang')}</div>`;
+  paintStatus();
+  uiSoon();
+}
+/** In a video call the buttons hide after a few seconds; a tap shows them again. */
+function uiSoon() {
+  const root = document.getElementById('call-root');
+  clearTimeout(C.uiTimer);
+  root?.classList.remove('ui-off');
+  C.uiTimer = setTimeout(() => { const r = document.getElementById('call-root'); if (r?.classList.contains('video-mode') && !r.classList.contains('waiting')) r.classList.add('ui-off'); }, 4500);
+}
+/** A ring around the person who is talking. */
+function watchLevels() {
+  clearInterval(C.levelTimer);
+  const meters = new Map();
+  C.levelTimer = setInterval(() => {
+    try {
+      const ctx = Tone.ctx || (Tone.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      for (const p of C.peers.values()) {
+        if (!meters.has(p.id) && p.stream.getAudioTracks().length) {
+          const an = ctx.createAnalyser(); an.fftSize = 256;
+          ctx.createMediaStreamSource(p.stream).connect(an);
+          meters.set(p.id, { an, buf: new Uint8Array(an.fftSize) });
+        }
+        const m = meters.get(p.id);
+        if (!m) continue;
+        m.an.getByteTimeDomainData(m.buf);
+        let sum = 0; for (const x of m.buf) sum += (x - 128) ** 2;
+        const level = Math.sqrt(sum / m.buf.length);
+        document.querySelector(`#call-root [data-peer="${p.id}"]`)?.classList.toggle('speaking', level > 6 && !C.states[p.id]?.muted);
+      }
+    } catch { clearInterval(C.levelTimer); }
+  }, 150);
+}
+/** Drag your own picture into any corner. */
+function bindSelfDrag(v) {
+  if (!v) return;
+  let d = null;
+  v.addEventListener('pointerdown', (e) => { d = { x: e.clientX, y: e.clientY, r: v.getBoundingClientRect() }; v.setPointerCapture(e.pointerId); v.style.transition = 'none'; });
+  v.addEventListener('pointermove', (e) => { if (!d) return; v.style.translate = `${e.clientX - d.x}px ${e.clientY - d.y}px`; });
+  v.addEventListener('pointerup', (e) => {
+    if (!d) return;
+    const cx = d.r.left + d.r.width / 2 + (e.clientX - d.x); const cy = d.r.top + d.r.height / 2 + (e.clientY - d.y);
+    d = null; v.style.transition = ''; v.style.translate = '';
+    v.dataset.corner = `${cy < innerHeight / 2 ? 't' : 'b'}${cx < innerWidth / 2 ? 'l' : 'r'}`;
+  });
 }
 function tileState(id) {
   const tile = document.querySelector(`#call-root [data-peer="${id}"]`);
   const p = C.peers.get(id);
   if (tile && p) tile.classList.toggle('has-video', p.stream.getVideoTracks().some((x) => x.readyState === 'live' && !x.muted));
+  paintCall();
 }
 function sendState() { api(`/api/convs/${C.conv}/call`, { method: 'POST', body: { action: 'state', muted: C.muted, camera: !C.camOff, screen: !!C.screen, hand: !!C.hand } }).catch(() => {}); }
 async function toggleCam() {
@@ -602,6 +966,20 @@ async function toggleCam() {
   }
   if (track) track.enabled = !C.camOff;
   sendState(); paintCall();
+}
+/** Front / back camera on the phone. */
+async function flipCam() {
+  const old = C.local?.getVideoTracks()[0];
+  if (!old) return;
+  try {
+    const v = await navigator.mediaDevices.getUserMedia({ video: { facingMode: C.front ? 'environment' : 'user' } });
+    const track = v.getVideoTracks()[0];
+    C.front = !C.front;
+    C.local.removeTrack(old); old.stop(); C.local.addTrack(track);
+    await replaceVideo(track);
+    const self = document.getElementById('call-self'); if (self) { self.srcObject = null; self.srcObject = C.local; }
+    paintCall();
+  } catch { toast(t('Could not switch the camera'), 'err'); }
 }
 async function toggleScreen() {
   if (C.screen) { C.screen.getTracks().forEach((x) => x.stop()); C.screen = null; await replaceVideo(C.local.getVideoTracks()[0] || null); paintCall(); sendState(); return; }
@@ -627,15 +1005,23 @@ function ring(ev) {
   C.ringing = ev;
   const root = document.createElement('div');
   root.id = 'ring-root'; root.className = 'ring-root';
-  root.innerHTML = `<div class="ring-card">${avatar(ev.from.name, null, false, 'big pulse')}<b>${esc(ev.from.name)}</b><small>${esc(c?.kind === 'dm' ? (ev.video ? t('Video call') : t('Call')) : t('{name} started a call in {chat}', { name: ev.from.name, chat: c?.name || '' }))}</small>
-    <div class="ring-acts"><button class="hang" data-act="lm-decline">${icon('x')}</button><button class="accept" data-act="lm-accept" data-video="0">${icon('volume-2')}</button>${ev.video ? `<button class="accept" data-act="lm-accept" data-video="1">${icon('video')}</button>` : ''}</div></div>`;
+  const dm = c?.kind === 'dm';
+  root.innerHTML = `<div class="cl-bg" style="--c:${esc(ev.from.color || colorFor(ev.from.name || 'x'))}"></div>
+    <div class="ring-top"><small>${icon(ev.video ? 'video' : 'phone', 'mini')}${esc(ev.video ? t('Lessn video call') : t('Lessn call'))}</small>
+      <b>${esc(dm ? ev.from.name : c?.name || ev.from.name)}</b>
+      <span>${esc(dm ? t('is calling you…') : t('{name} started a call', { name: ev.from.name }))}</span></div>
+    <span class="cl-rings ring-av"><i></i><i></i><i></i>${avatar(dm ? ev.from.name : c?.name, dm ? ev.from.color : c?.color, false, 'xl')}</span>
+    <div class="ring-acts">
+      <div class="cl-b hang"><button data-act="lm-decline" aria-label="${esc(t('Decline'))}">${icon('phone-off')}</button><span>${esc(t('Decline'))}</span></div>
+      <div class="cl-b accept"><button data-act="lm-accept" data-video="${ev.video ? 1 : 0}" aria-label="${esc(t('Accept'))}">${icon(ev.video ? 'video' : 'phone')}</button><span>${esc(t('Accept'))}</span></div>
+    </div>
+    ${ev.video ? `<button class="ring-audio" data-act="lm-accept" data-video="0">${icon('video-off', 'mini')}${esc(t('Answer without video'))}</button>` : ''}`;
   document.getElementById('ring-root')?.remove();
   document.body.appendChild(root);
-  try { navigator.vibrate?.([400, 200, 400]); } catch { /* none */ }
+  tone('ring');
   C.ringTimer = setTimeout(stopRing, 45000);
-  if (S.view === 'msg-room') render();
 }
-function stopRing() { clearTimeout(C.ringTimer); C.ringing = null; document.getElementById('ring-root')?.remove(); }
+function stopRing() { stopTone(); clearTimeout(C.ringTimer); C.ringing = null; const r = document.getElementById('ring-root'); if (r) { r.classList.add('out'); setTimeout(() => r.remove(), 250); } }
 
 // ------------------------------------------------------------ clicks
 export function msgAction(act, d, el) {
@@ -650,20 +1036,32 @@ export function msgAction(act, d, el) {
       try { const j = await api('/api/convs', { method: 'POST', body: { kind: 'group', name, members: [...NU.pick] } }); closeSheet(true); M.convs = [j.conv, ...(M.convs || [])]; openConv(j.conv.id); } catch (e) { toast(t(e.message), 'err'); }
     },
     'lm-attach': attachMenu, 'lm-pick': () => { closeSheet(true); document.getElementById(d.input)?.click(); }, 'lm-poll': newPoll,
-    'lm-menu': () => { if (!getSelection()?.toString()) msgMenu(d.id); },
+    'lm-menu': () => { if (!getSelection()?.toString() && !matchMedia('(pointer: coarse)').matches) msgMenu(d.id); },
     'lm-do': () => msgDo(d.do, d.id),
     'lm-react': async () => { closeSheet(true); try { upsertMsg((await api(`/api/messages/${d.id}/react`, { method: 'POST', body: { emoji: d.e } })).message); paintMsgs(); } catch (e) { toast(t(e.message), 'err'); } },
     'lm-vote': async () => { try { upsertMsg((await api(`/api/messages/${d.id}/vote`, { method: 'POST', body: { option: Number(d.i) } })).message); paintMsgs(); } catch (e) { toast(t(e.message), 'err'); } },
     'lm-reply-x': () => { M.reply = null; if (M.edit) { M.edit = null; $('#lm-input').value = ''; } paintReply(); },
-    'lm-more': async () => { const list = M.msgs[M.cur]; await loadMessages(M.cur, list[0]?.id); paintMsgs(); },
-    'lm-goto': () => { document.querySelector(`[data-mid="${d.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+    'lm-more': loadOlder,
+    'lm-goto': async () => {
+      closeSheet(true);
+      // older message: load until it is there, then jump to it and let it blink
+      for (let i = 0; i < 20 && !document.querySelector(`.lm-room [data-mid="${d.id}"]`) && M.more[M.cur]; i++) { olderBusy = false; await loadOlder(); }
+      const el2 = document.querySelector(`.lm-room [data-mid="${d.id}"]`);
+      if (!el2) return;
+      el2.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el2.classList.remove('flash'); void el2.offsetWidth; el2.classList.add('flash');
+    },
     'lm-view': async () => {
       const m = (M.msgs[M.cur] || []).find((x) => x.id === Number(d.id));
       if (!m?.file) return;
       const { openViewer } = await import('./viewer.js');
       openViewer({ name: m.file.name, size: m.file.size, mime: m.file.mime, request: { url: fileUrl(m.file.id) } });
     },
-    'lm-voice': voiceStart, 'lm-voice-cancel': () => voiceStop(false), 'lm-voice-send': () => voiceStop(true),
+    'lm-voice': async () => { if (await voiceStart()) voiceLocked(); }, 'lm-voice-cancel': () => voiceStop(false), 'lm-voice-send': () => voiceStop(true),
+    'lm-play': () => vpPlay(d.id),
+    'lm-seek': () => { if (P.id !== Number(d.id) || !P.audio?.duration) { vpPlay(d.id); return; } const r = el.getBoundingClientRect(); const x = (window.__lessnLastX ?? r.left) - r.left; P.audio.currentTime = Math.max(0, Math.min(1, x / r.width)) * P.audio.duration; vpPaint(); },
+    'lm-speed': () => { P.speed = P.speed === 1 ? 1.5 : P.speed === 1.5 ? 2 : 1; if (P.audio) P.audio.playbackRate = P.speed; vpPaint(); },
+    'lm-jump': () => { const sc = chatBox(); if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' }); M.newBelow = 0; paintJump(); },
     'lm-info': infoSheet,
     'lm-filter': () => { M.filter = d.f; render(); },
     'lm-design': designSheet, 'lm-design-set': () => setDesign(d.k, d.v),
@@ -696,6 +1094,10 @@ export function msgAction(act, d, el) {
     'lm-c-mute': () => { C.muted = !C.muted; C.local?.getAudioTracks().forEach((x) => { x.enabled = !C.muted; }); sendState(); paintCall(); },
     'lm-c-cam': toggleCam, 'lm-c-screen': toggleScreen,
     'lm-c-hand': () => { C.hand = !C.hand; sendState(); paintCall(); },
+    'lm-c-flip': flipCam,
+    'lm-c-min': () => { C.min = true; paintCall(); if (C.conv && M.cur !== C.conv) openConv(C.conv); },
+    'lm-c-max': () => { C.min = false; paintCall(); },
+    'lm-c-ui': () => { const r = document.getElementById('call-root'); if (r?.classList.contains('ui-off')) uiSoon(); else if (r?.classList.contains('video-mode')) { clearTimeout(C.uiTimer); r.classList.add('ui-off'); } },
     'lm-c-end': () => endCall(true),
   };
   if (!X[act]) return false;

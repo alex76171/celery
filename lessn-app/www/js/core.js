@@ -5,7 +5,7 @@ import { pad, toUntisDate, fromUntisDate } from './api.js';
 import { store } from './store.js';
 
 export { pad, toUntisDate, fromUntisDate, store };
-export const VERSION = '5.2.1';
+export const VERSION = '5.3.0';
 
 // ---------------------------------------------------------------- basics
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -43,6 +43,13 @@ export const S = {
   index: {},
   anim: null, // next render's entrance animation
 };
+// 5.3: people who never changed the old look get the new one (new accent and the floating tab bar)
+if (!S.settings.rev53) {
+  if (S.settings.accent === '#4f6bff') S.settings.accent = '#6d4aff';
+  if (S.settings.navStyle === 'bar') S.settings.navStyle = 'floating';
+  S.settings.rev53 = true;
+  try { store.saveSettings(S.settings); } catch { /* first start */ }
+}
 
 // ---------------------------------------------------------------- i18n
 export function t(str, vars) {

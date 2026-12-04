@@ -81,6 +81,15 @@ server.listen(0, async () => {
     assert.ok(pub.item && fs.existsSync(path.join(root, 'public', 'design', 'themes', `${pub.item.id}.gui`)));
     assert.equal((await call('/api/gallery', { method: 'POST', tok: lena.session, body: { kind: 'gui', name: 'Bad', gui: { type: 'lessn-gui', theme: { x: '<script>alert(1)</script>' } } } })).status, 400);
     assert.ok((await call('/api/gallery')).j.items.length >= 5); ok('gallery publish/list (scripts refused)');
+    // long chats: the newest page first, older pages with ?before=
+    const longDm = (await call("/api/convs", { method: "POST", tok: tom.session, body: { kind: "dm", with: "lena" } })).j.conv;
+    for (let i = 1; i <= 45; i++) await call(`/api/convs/${longDm.id}/messages`, { method: 'POST', tok: tom.session, body: { text: `t${i}` } });
+    for (let i = 46; i <= 90; i++) await call(`/api/convs/${longDm.id}/messages`, { method: 'POST', tok: lena.session, body: { text: `t${i}` } });
+    const page1 = (await call(`/api/convs/${longDm.id}/messages`, { tok: tom.session })).j.messages;
+    assert.equal(page1.length, 60); assert.equal(page1[59].text, 't90', 'newest message comes last'); assert.equal(page1[0].text, 't31');
+    const page2 = (await call(`/api/convs/${longDm.id}/messages?before=${page1[0].id}`, { tok: tom.session })).j.messages;
+    assert.equal(page2.length, 30); assert.equal(page2[0].text, 't1');
+    ok('long chats: newest 60 first, older ones page by page');
     // phone <-> PC through the server (same account)
     const lp = await call('/api/account/login', { method: 'POST', body: { username: 'lena', password: 'secret-pass', device: 'PC' } });
     const pcTok = (lp.j.session) || lena.session;
