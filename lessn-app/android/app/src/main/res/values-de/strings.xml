@@ -7,4 +7,9 @@
     <string name="widget_hw_name">Hausaufgaben</string>
     <string name="widget_hw_desc">Offene Hausaufgaben mit Fälligkeit und dein nächster Test.</string>
     <string name="widget_open_app">Öffne Lessn einmal, um deinen Stundenplan zu laden.</string>
+    <string name="chats_name">Lessn Chats</string>
+    <string name="sc_chats">Nachrichten</string>
+    <string name="sc_ai">KI fragen</string>
+    <string name="sc_week">Stundenplan</string>
+    <string name="sc_homework">Hausaufgaben</string>
 </resources>

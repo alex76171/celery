@@ -207,10 +207,10 @@ public final class Chat {
             .setContentText(ev.optBoolean("video") ? label(c, "videoCall", "Lessn video call") : label(c, "call", "Lessn call"))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setContentIntent(Notifs.openApp(c, "chat:" + conv))
-            .setFullScreenIntent(Notifs.openApp(c, "chat:" + conv), true)
+            .setContentIntent(Notifs.openApp(c, "call:" + conv))
+            .setFullScreenIntent(Notifs.openApp(c, "call:" + conv), true)
             .setAutoCancel(true).setTimeoutAfter(45000).setVibrate(new long[] { 0 })
-            .addAction(R.drawable.ic_stat_lessn, label(c, "answer", "Answer"), Notifs.openApp(c, "chat:" + conv));
+            .addAction(R.drawable.ic_stat_lessn, label(c, "answer", "Answer"), Notifs.openApp(c, "call:" + conv));
         try { NotificationManagerCompat.from(c).notify(notifId(conv) + 7, b.build()); } catch (SecurityException ignored) { }
     }
     static void endRing(Context c, String conv) { NotificationManagerCompat.from(c).cancel(notifId(conv) + 7); }

@@ -43,6 +43,7 @@ export const DEFAULTS = {
   aiTitles: true,
   aiHolidayNames: true,
   aiKnowsSchedule: true,
+  aiSeesChats: true,
   pcSyncSecrets: true,
   ai_chat: '',
   ai_plan: '',

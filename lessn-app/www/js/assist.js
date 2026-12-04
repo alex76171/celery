@@ -32,7 +32,18 @@ export function loadIServTasks() {
 S.iservTasks = store.cache('is-tasks')?.data || null;
 
 /** All homework: WebUntis, your own and IServ tasks, in one shape. */
+/** Homework that is still to come (due today or later). Older homework is gone from every list; the AI still sees it as past. */
 export function allHomework() {
+  const today = toUntisDate(new Date());
+  return everyHomework().filter((h) => Number(h.due) >= today);
+}
+/** Homework whose due date has passed (for the AI: "this was due on …"). */
+export function pastHomework(days = 21) {
+  const today = toUntisDate(new Date());
+  const from = toUntisDate(addDays(new Date(), -days));
+  return everyHomework().filter((h) => Number(h.due) < today && Number(h.due) >= from).sort((a, b) => b.due - a.due);
+}
+function everyHomework() {
   const out = [];
   for (const h of S.homework || []) out.push({ ...h, source: 'untis', key: `u${h.id}` });
   for (const h of myHomework()) out.push({ ...h, source: 'mine', key: `m${h.id}`, attachments: [], teacher: '', remark: '' });
@@ -173,7 +184,9 @@ export function summariesFor(subject, n = 5) {
 }
 const summaryText = (list) => list.map((x) => `- ${fmt(fromUntisDate(x.date), { day: 'numeric', month: 'short' })}: ${x.result.title}. ${x.result.summary} Topics: ${(x.result.topics || []).join(', ')}. Homework: ${(x.result.homework || []).join('; ') || '–'}. Tests: ${(x.result.tests || []).map((ts) => `${ts.what} ${ts.when}`).join('; ') || '–'}`).join('\n');
 
-function systemPrompt(extra) {
+async function systemPrompt(extra) {
+  let ctx = '';
+  if (S.settings.aiKnowsSchedule !== false) { try { const X = await import('./aictx.js'); ctx = `What you know about the student (live data from the Lessn app):\n${await X.fullContext()}\n\n${X.ACTIONS_HELP}`; } catch (e) { console.warn('ai context', e); } }
   const lang = LANG_NAME[S.settings.lang] || 'German';
   return `You are a friendly, patient tutor for a school student in Germany. Explain step by step and check understanding.
 Help the student learn: give hints and explanations before full solutions, but give the full solution if they ask for it.
@@ -181,7 +194,7 @@ Reply in ${lang} unless the student writes in another language. Keep answers sho
 Today is ${fmt(new Date(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.
 You can create files for the student: put the file content in a code block whose info string is file:NAME.EXT, for example \`\`\`file:Lernzettel.pdf (write the content as Markdown and the app turns it into a PDF), file:vocab.csv, file:notes.md, file:page.html or file:diagram.svg. Only make a file when it helps or when asked.
 The student can run code: Python in a \`\`\`python block (numpy, pandas, matplotlib and more work; files saved to the current folder and plots shown with plt.show() appear as attachments) and JavaScript in a \`\`\`js block. Use this for calculations, charts and data.
-${S.settings.aiKnowsSchedule === false ? '' : scheduleContext()}
+${ctx}
 ${extra || ''}`;
 }
 
@@ -368,7 +381,7 @@ export function retryWith(anchor, idx) {
     const upto = msgs.slice(0, Number(idx)).filter((m) => !m.alt).map((m) => (m.docText ? { ...m, text: m.text + m.docText } : m));
     S.aiThinking = c.id; repaint(c);
     try {
-      const r = await aiChat({ messages: upto, system: systemPrompt(c.context), provider: v });
+      const r = await aiChat({ messages: upto, system: await systemPrompt(c.context), provider: v });
       msgs.splice(Number(idx) + 1, 0, { role: 'model', text: r.text, by: r.name, alt: true });
     } catch (e) { toast(t(e.message), 'err'); }
     S.aiThinking = null;
@@ -463,7 +476,7 @@ export async function sendAI(textOverride) {
   S.aiThinking = c.id;
   repaint(c);
   try {
-    const r = await aiChat({ messages: msgs.filter((m) => !m.alt).map((m) => (m.docText ? { ...m, text: m.text + m.docText } : m)), system: systemPrompt(c.context), provider: c.ai || (S.view === 'ai-chat' ? '' : homeAI) });
+    const r = await aiChat({ messages: msgs.filter((m) => !m.alt).map((m) => (m.docText ? { ...m, text: m.text + m.docText } : m)), system: await systemPrompt(c.context), provider: c.ai || (S.view === 'ai-chat' ? '' : homeAI) });
     msgs.push({ role: 'model', text: r.text, by: r.name, note: r.fellBack ? t('{name} answered because the other AI failed.', { name: r.name.split(' · ')[0] }) : '' });
   } catch (e) {
     msgs.push({ role: 'model', text: `⚠ ${t(e.message)}` });
@@ -605,6 +618,7 @@ export const TAB_DEFS = {
   exams: { label: 'Exams', icon: 'graduation-cap' },
   iserv: { label: 'IServ', icon: 'school' },
   ai: { label: 'AI', icon: 'sparkles' },
+  apps: { label: 'Apps', icon: 'layout-grid' },
   grades: { label: 'Grades', icon: 'award' },
   attendance: { label: 'Attendance', icon: 'calendar-check' },
   recorder: { label: 'Recorder', icon: 'mic' },

@@ -5,7 +5,7 @@ import { pad, toUntisDate, fromUntisDate } from './api.js';
 import { store } from './store.js';
 
 export { pad, toUntisDate, fromUntisDate, store };
-export const VERSION = '5.3.1';
+export const VERSION = '5.4.0';
 
 // ---------------------------------------------------------------- basics
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -137,7 +137,7 @@ export function toast(msg, kind = '') {
 
 // ---------------------------------------------------------------- theme
 export const THEMES = [
-  ['auto', 'Auto'], ['material-light', 'Material Light'], ['material-dark', 'Material Dark'],
+  ['auto', 'Auto'], ['lessn-light', 'Lessn'], ['lessn-dark', 'Lessn Dark'], ['material-light', 'Material Light'], ['material-dark', 'Material Dark'],
   ['glass-light', 'Liquid Glass Light'], ['glass-dark', 'Liquid Glass Dark'], ['amoled', 'Black'],
   ['oneui-light', 'One UI Light'], ['oneui-dark', 'One UI Dark'],
   ['windows-light', 'Windows 11 Light'], ['windows-dark', 'Windows 11 Dark'], ['ios-light', 'iOS Light'], ['ios-dark', 'iOS Dark'],
@@ -147,6 +147,8 @@ export const THEMES = [
 ];
 // family = surface style, motion = how screens animate in, font = default font of the theme
 const THEME_META = {
+  'lessn-light': { family: 'lessn', motion: 'spring', font: 'jakarta' },
+  'lessn-dark': { family: 'lessn', motion: 'spring', font: 'jakarta', dark: true },
   'material-light': { family: 'material', motion: 'slide', font: 'system' },
   'material-dark': { family: 'material', motion: 'slide', font: 'system', dark: true },
   'glass-light': { family: 'glass', motion: 'blur', font: 'inter' },
@@ -184,7 +186,7 @@ export const FONTS = [
 const LEGACY = { system: 'auto', light: 'material-light', dark: 'material-dark' };
 export function currentTheme() {
   const th = LEGACY[S.settings.theme] || S.settings.theme;
-  if (th === 'auto' || !THEME_META[th]) return matchMedia('(prefers-color-scheme: dark)').matches ? 'material-dark' : 'material-light';
+  if (th === 'auto' || !THEME_META[th]) return matchMedia('(prefers-color-scheme: dark)').matches ? 'lessn-dark' : 'lessn-light';
   return th;
 }
 export const themeMeta = () => THEME_META[currentTheme()];

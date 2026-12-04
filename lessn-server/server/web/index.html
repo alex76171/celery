@@ -3,153 +3,185 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lessn: your school day in one app</title>
-<meta name="description" content="Lessn: timetable, homework, tests, IServ, AI help, class sharing and a messenger with calls. For Android, Windows and the browser.">
+<title>Lessn: your whole school day in one app</title>
+<meta name="description" content="Lessn: live timetable, homework and tests, chats and calls with your class, an AI helper that knows your school day, GeoGebra and study apps, widgets. For Android, Windows and the browser.">
+<meta name="theme-color" content="#6d4aff">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
 </head>
 <body>
-<header class="top">
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="top" id="top">
   <a class="brand" href="/"><img src="/icon.svg" alt=""><b>Lessn</b></a>
-  <nav>
-    <a href="#features">Features</a><a href="#messenger">Messenger</a><a href="#customize">Customize</a><a href="#download">Download</a><a href="#releases">Releases</a><a href="#faq">FAQ</a>
-    <a href="/account" class="btn small ghost">Account</a><a href="/app" class="btn small">Web app</a>
+  <nav id="nav">
+    <a href="#features">Features</a><a href="#chats">Chats</a><a href="#ai">AI</a><a href="#apps">Apps</a><a href="#download">Download</a><a href="#faq">FAQ</a>
+    <a href="/account" class="btn small ghost"><svg class="i"><use href="/icons.svg#user"/></svg>Account</a>
+    <a href="/app" class="btn small"><svg class="i"><use href="/icons.svg#globe"/></svg>Web app</a>
   </nav>
+  <button class="menu-btn" id="menu-btn" aria-label="Menu"><svg class="i"><use href="/icons.svg#menu"/></svg></button>
 </header>
 
+<main>
 <section class="hero">
-  <div class="hero-text">
+  <div class="hero-text reveal">
     <p class="pill" id="motd" hidden></p>
-    <h1>Your school day.<br><span class="grad">One app.</span></h1>
-    <p class="lead">Lessn shows your timetable with every change from WebUntis, collects homework and tests, connects IServ, helps you study with AI, lets your class share homework, and comes with its own messenger with calls. On your phone, your PC and in the browser.</p>
-    <div class="cta"><a class="btn" href="#download">Download Lessn</a><a class="btn ghost" href="/account">Create an account</a></div>
-    <div class="stats" id="stats"></div>
-  </div>
-  <div class="phone" aria-hidden="true">
-    <div class="screen">
-      <div class="s-head"><b>Today</b><small>Wednesday, 3 December</small></div>
-      <div class="s-now"><small>NOW · PERIOD 3</small><b>Mathematics</b><span>R105 · Müller · 23 min left</span><i></i></div>
-      <div class="s-card"><span class="dot" style="--c:#3b82f6"></span><div><b>Vocabulary test</b><small>English · in 3 days · by Lena</small></div></div>
-      <div class="s-card"><span class="dot" style="--c:#ec4899"></span><div><b>Workbook p. 42, 3–7</b><small>Maths · tomorrow</small></div></div>
-      <div class="s-card"><span class="dot" style="--c:#22c55e"></span><div><b>10a</b><small>Tom: Who has the worksheet?</small></div></div>
+    <span class="eyebrow"><svg class="i"><use href="/icons.svg#sparkles"/></svg>Version <span id="ver">5.4</span> · free for students</span>
+    <h1>Your whole school day.<br><span class="grad">One app.</span></h1>
+    <p class="lead">Your timetable live from WebUntis, homework and tests your class shares, chats and calls, an AI helper that knows your school day, GeoGebra and study apps, widgets for your home screen. On Android, Windows and in the browser.</p>
+    <div class="cta">
+      <a class="btn big" href="/download/android"><svg class="i"><use href="/icons.svg#android"/></svg>Get it for Android</a>
+      <a class="btn big ghost" href="/download/windows"><svg class="i"><use href="/icons.svg#windows"/></svg>Windows</a>
+      <a class="btn big ghost" href="/app"><svg class="i"><use href="/icons.svg#globe"/></svg>Open in the browser</a>
     </div>
+    <div class="trust"><span><svg class="i"><use href="/icons.svg#shield-check"/></svg>No ads, no tracking</span><span><svg class="i"><use href="/icons.svg#lock"/></svg>Logins encrypted</span><span><svg class="i"><use href="/icons.svg#globe"/></svg>9 languages</span></div>
+  </div>
+
+  <div class="hero-phone reveal" aria-hidden="true">
+    <div class="phone">
+      <div class="screen">
+        <div class="s-bar"><b>9:41</b><span>●●● ▮</span></div>
+        <div class="s-title"><b>Today</b><small>Hi, Lena · Thu 10 Dec</small></div>
+        <div class="s-days"><i>Mon<b>7</b></i><i>Tue<b>8</b></i><i>Wed<b>9</b></i><i class="on">Thu<b>10</b></i><i>Fri<b>11</b></i></div>
+        <div class="s-hero"><small>THURSDAY 10 DECEMBER</small><b>Good morning, Lena</b><span class="s-now"><svg class="i"><use href="/icons.svg#clock"/></svg>Maths in 12 min · R104</span>
+          <div class="s-stats"><span><b>5</b>lessons</span><span><b>2</b>homework</span><span><b>3</b>days to test</span></div></div>
+        <div class="s-wg">
+          <div class="w"><small>NEXT TEST</small><b>3</b><em>days · English</em></div>
+          <div class="w"><small>WEATHER</small><b>7°</b><em>☁ 4° / 9°</em></div>
+          <div class="w wide"><small>APPS</small><span class="s-apps"><i style="--c:#6557d2"></i><i style="--c:#0090ff"></i><i style="--c:#f76b15"></i><i style="--c:#30a46c"></i></span></div>
+        </div>
+        <div class="s-dock"><i class="on"></i><i></i><i class="add">+</i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="float f1"><span class="av" style="--c:#e5484d">L</span><div><b>Lena</b><small>Hast du die Mathe-HA? 📐</small></div></div>
+    <div class="float f2"><svg class="i"><use href="/icons.svg#graduation-cap"/></svg><div><b>New test from your class</b><small>English · Mon 14 Dec</small></div></div>
+    <div class="float f3"><svg class="i"><use href="/icons.svg#sparkles"/></svg><div><b>AI: plan made</b><small>3 short sessions before Monday</small></div></div>
   </div>
 </section>
+
+<div class="marquee" aria-hidden="true"><div class="track">
+  <span><svg class="i"><use href="/icons.svg#calendar-days"/></svg>Live timetable</span><span><svg class="i"><use href="/icons.svg#list-checks"/></svg>Homework</span><span><svg class="i"><use href="/icons.svg#graduation-cap"/></svg>Tests with your class</span><span><svg class="i"><use href="/icons.svg#messages-square"/></svg>Chats</span><span><svg class="i"><use href="/icons.svg#phone"/></svg>Calls</span><span><svg class="i"><use href="/icons.svg#video"/></svg>Video calls</span><span><svg class="i"><use href="/icons.svg#sparkles"/></svg>AI helper</span><span><svg class="i"><use href="/icons.svg#chart-line"/></svg>GeoGebra</span><span><svg class="i"><use href="/icons.svg#layers"/></svg>Flashcards</span><span><svg class="i"><use href="/icons.svg#layout-grid"/></svg>Widgets</span><span><svg class="i"><use href="/icons.svg#mic"/></svg>Lesson summaries</span><span><svg class="i"><use href="/icons.svg#palette"/></svg>Your own design</span>
+  <span><svg class="i"><use href="/icons.svg#calendar-days"/></svg>Live timetable</span><span><svg class="i"><use href="/icons.svg#list-checks"/></svg>Homework</span><span><svg class="i"><use href="/icons.svg#graduation-cap"/></svg>Tests with your class</span><span><svg class="i"><use href="/icons.svg#messages-square"/></svg>Chats</span><span><svg class="i"><use href="/icons.svg#phone"/></svg>Calls</span><span><svg class="i"><use href="/icons.svg#video"/></svg>Video calls</span><span><svg class="i"><use href="/icons.svg#sparkles"/></svg>AI helper</span><span><svg class="i"><use href="/icons.svg#chart-line"/></svg>GeoGebra</span><span><svg class="i"><use href="/icons.svg#layers"/></svg>Flashcards</span><span><svg class="i"><use href="/icons.svg#layout-grid"/></svg>Widgets</span><span><svg class="i"><use href="/icons.svg#mic"/></svg>Lesson summaries</span><span><svg class="i"><use href="/icons.svg#palette"/></svg>Your own design</span>
+</div></div>
 
 <section id="features">
-  <h2>Everything for school</h2>
-  <p class="sub">Lessn works with the systems your school already uses: WebUntis and IServ. Nothing to set up for your teachers.</p>
-  <div class="grid">
-    <div class="f"><span>📅</span><b>Timetable &amp; changes</b><p>Day and week view, cancelled lessons, room and teacher changes, holidays and a notification before every lesson.</p></div>
-    <div class="f"><span>✅</span><b>Homework</b><p>From WebUntis, IServ and your class in one list. Add your own, scan a worksheet with AI, tick it off.</p></div>
-    <div class="f"><span>🎓</span><b>Tests &amp; study plans</b><p>All exams with countdown. Lessn asks whether you studied and makes a plan with the AI.</p></div>
-    <div class="f"><span>✨</span><b>AI helper</b><p>Explanations, quizzes, flashcards as PDF and lesson summaries. Works with free AI or your own key.</p></div>
-    <div class="f"><span>🎙️</span><b>Lesson recorder</b><p>Records a lesson (even with the phone locked) and turns it into a summary with homework and tests.</p></div>
-    <div class="f"><span>🏫</span><b>IServ</b><p>Messenger, e-mail, files, tasks, calendar and notifications of your school's IServ.</p></div>
-    <div class="f"><span>👥</span><b>Class sharing</b><p>Someone in your class adds homework or a test, and the whole class sees it, along with who added it.</p></div>
-    <div class="f"><span>⏱️</span><b>Focus timer</b><p>Pomodoro blocks per subject, daily goal, streak and a 7-day chart.</p></div>
-    <div class="f"><span>🔄</span><b>Lessn account</b><p>New phone? Sign in and everything is back: settings, homework, notes, chats, designs. No setup.</p></div>
-    <div class="f"><span>🖥️</span><b>Phone ↔ PC</b><p>Sync, files and a free local AI between your phone and Lessn for Windows.</p></div>
-    <div class="f"><span>🔔</span><b>Notifications</b><p>Lesson reminders, timetable changes, IServ messages, study check-ins, and "Do not disturb" during lessons.</p></div>
-    <div class="f"><span>🌍</span><b>9 languages</b><p>Deutsch, English, Türkçe, Français, Español, Polski, Українська, Русский, العربية.</p></div>
+  <div class="head reveal"><span class="eyebrow">Everything in one place</span><h2>Made for the way school really works</h2><p>Lessn brings together what is spread over five apps today, and adds what was missing.</p></div>
+  <div class="bento">
+    <article class="card big reveal" style="--c:#6d4aff"><span class="ic"><svg class="i"><use href="/icons.svg#calendar-days"/></svg></span><h3>Your timetable, live</h3><p>Lessons, rooms and teachers from WebUntis. Cancellations, substitutions and room changes are highlighted and come as a notification, even with the app closed.</p>
+      <div class="mini-tt"><span style="--c:#e5484d"><b>08:00</b>Maths<em>R104</em></span><span style="--c:#0090ff" class="x"><b>08:45</b>English<em>cancelled</em></span><span style="--c:#30a46c" class="ch"><b>09:45</b>Biology<em>R110 → A12</em></span></div></article>
+    <article class="card reveal" style="--c:#f59e0b"><span class="ic"><svg class="i"><use href="/icons.svg#list-checks"/></svg></span><h3>Homework & tests</h3><p>From WebUntis and IServ plus your own. Add a test and your whole class has it within seconds.</p></article>
+    <article class="card reveal" style="--c:#22c55e"><span class="ic"><svg class="i"><use href="/icons.svg#messages-square"/></svg></span><h3>Lessn Chats</h3><p>Like your messenger, made for school: class group, voice messages, calls, video calls. With its own app icon.</p></article>
+    <article class="card reveal" style="--c:#8b5cf6"><span class="ic"><svg class="i"><use href="/icons.svg#sparkles"/></svg></span><h3>An AI that knows your day</h3><p>It sees your timetable, homework, tests and grades, explains step by step and adds things for you.</p></article>
+    <article class="card reveal" style="--c:#0090ff"><span class="ic"><svg class="i"><use href="/icons.svg#layout-grid"/></svg></span><h3>Widgets</h3><p>On Home and on your phone's home screen: next lessons, homework, next test, weather, flashcards and more.</p></article>
+    <article class="card reveal" style="--c:#ec4899"><span class="ic"><svg class="i"><use href="/icons.svg#monitor-smartphone"/></svg></span><h3>Phone and PC together</h3><p>Lessn for Windows syncs with your phone, opens its files, sends texts and runs free local AI.</p></article>
+    <article class="card reveal" style="--c:#14b8a6"><span class="ic"><svg class="i"><use href="/icons.svg#mic"/></svg></span><h3>Lesson summaries</h3><p>Record a lesson; the AI writes down what was covered, the homework and when the next test is.</p></article>
+    <article class="card wide reveal" style="--c:#f97316"><span class="ic"><svg class="i"><use href="/icons.svg#palette"/></svg></span><h3>Make it yours</h3><p>Over 25 themes, 20 fonts, your own colors, tabs and Home layout. Save your design as a file or share it in the design gallery.</p>
+      <div class="swatches"><i style="--a:#6d4aff;--b:#ff3d7f"></i><i style="--a:#0ea5e9;--b:#22c55e"></i><i style="--a:#f97316;--b:#facc15"></i><i style="--a:#111827;--b:#6366f1"></i><i style="--a:#e11d48;--b:#a855f7"></i><i style="--a:#10b981;--b:#06b6d4"></i></div></article>
   </div>
 </section>
 
-<section id="messenger" class="split">
-  <div>
-    <h2>A messenger for your class</h2>
-    <p class="sub">Every class automatically gets its own group. Write to anyone at your school, make groups and talk face to face.</p>
+<section id="chats" class="split">
+  <div class="split-text reveal">
+    <span class="eyebrow" style="--c:#22c55e"><svg class="i"><use href="/icons.svg#messages-square"/></svg>Lessn Chats</span>
+    <h2>Chats and calls that just work</h2>
     <ul class="ticks">
-      <li>Chats, groups and your class group</li>
-      <li>Photos, videos, files and voice messages</li>
-      <li>Polls, replies, reactions, edit and delete for everyone</li>
-      <li>Read receipts, "typing…", online status</li>
-      <li><b>Calls, video calls and group meetings</b> with screen sharing</li>
-      <li>Wallpapers, bubble colors and chat themes</li>
+      <li><svg class="i"><use href="/icons.svg#check"/></svg>Your class group is ready as soon as you join</li>
+      <li><svg class="i"><use href="/icons.svg#check"/></svg>Hold the mic for a voice message, swipe to reply</li>
+      <li><svg class="i"><use href="/icons.svg#check"/></svg>Calls and video calls that ring like on a phone</li>
+      <li><svg class="i"><use href="/icons.svg#check"/></svg>Sent, delivered and read ticks; messages wait if you are offline</li>
+      <li><svg class="i"><use href="/icons.svg#check"/></svg>Notifications with reply, even with the app closed</li>
+      <li><svg class="i"><use href="/icons.svg#check"/></svg>Its own icon on your home screen</li>
     </ul>
   </div>
-  <div class="wa" aria-hidden="true">
-    <div class="wa-head"><span class="wa-av">10A</span><div><b>10a</b><small>Lena, Max, Tom, Sara…</small></div><span class="wa-ic">📞</span></div>
-    <div class="wa-body">
-      <div class="wa-msg in"><em>Tom</em>Hat jemand die Matheaufgaben? <small>08:40</small></div>
-      <div class="wa-msg out">Seite 42, Nr. 3–7 📐 <small>08:41 ✓✓</small></div>
-      <div class="wa-msg in"><em>Sara</em>Danke!! 🙏 <small>08:42</small></div>
-      <div class="wa-poll"><b>📊 Wann lernen wir für Bio?</b><i style="--p:70%">Montag <span>5</span></i><i style="--p:30%">Dienstag <span>2</span></i></div>
+  <div class="chat-demo reveal" aria-hidden="true">
+    <div class="cd-head"><span class="av" style="--c:#e5484d">10a</span><div><b>10a</b><small>Lena, Max, Tom, Sara…</small></div><svg class="i"><use href="/icons.svg#phone"/></svg><svg class="i"><use href="/icons.svg#video"/></svg></div>
+    <div class="cd-body">
+      <p class="m in" style="--d:0"><b style="--c:#0090ff">Max</b>Who has the maths homework? 😅</p>
+      <p class="m out" style="--d:1">Page 42, no. 3 to 7 ✓✓</p>
+      <p class="m in voice" style="--d:2"><b style="--c:#e5484d">Sara</b><span class="vp"><i></i><em></em>0:14</span></p>
+      <p class="m in" style="--d:3"><b style="--c:#30a46c">Tom</b>Added the English test for Monday 📌</p>
+      <p class="m out" style="--d:4">Thanks! Call at 5? 📞 ✓✓</p>
     </div>
   </div>
 </section>
 
-<section id="customize" class="split rev">
-  <div>
-    <h2>Make it yours</h2>
-    <p class="sub">Every tab can be changed: what Home shows and in which order, your tabs, the menu, colors, fonts, backgrounds, cards, the tab bar and much more.</p>
-    <ul class="ticks">
-      <li>Themes from Material to Windows 11, Glass, Neon and Paper</li>
-      <li>Turn every Home block on or off and reorder it</li>
-      <li>Save your whole design as a <b>.gui</b> file and share it</li>
-      <li>Download designs from the community gallery, or publish your own</li>
-    </ul>
+<section id="ai" class="split rev">
+  <div class="split-text reveal">
+    <span class="eyebrow" style="--c:#8b5cf6"><svg class="i"><use href="/icons.svg#sparkles"/></svg>AI helper</span>
+    <h2>Knows your day. Does things for you.</h2>
+    <p>The AI sees your timetable, homework, upcoming and past tests, grades, notes and lesson summaries. It explains like a patient tutor, quizzes you, makes flashcards and study plans, shows graphs in GeoGebra and, when you say yes, adds homework, tests and events.</p>
+    <p class="hint">Works with Gemini, ChatGPT, Claude and more, or free without a key. You decide what it may see.</p>
   </div>
-  <div class="themes" aria-hidden="true">
-    <i style="--a:#4f6bff;--b:#f4f5fb"></i><i style="--a:#a855f7;--b:#0b0912"></i><i style="--a:#22d3ee;--b:#0b1626"></i><i style="--a:#c2410c;--b:#f6f1e7"></i><i style="--a:#16a34a;--b:#effaf3"></i><i style="--a:#e11d48;--b:#1a0b10"></i>
+  <div class="ai-demo reveal" aria-hidden="true">
+    <p class="q">We're writing maths on Thursday, chapter 4. Help me prepare?</p>
+    <div class="a"><b><svg class="i"><use href="/icons.svg#sparkles"/></svg>Lessn AI</b><p>Sure! You have 3 free afternoons until Thursday. I'd split chapter 4 like this:</p>
+      <ol><li>Mon: linear functions, 20 min</li><li>Tue: slope practice + quiz</li><li>Wed: old test, 30 min</li></ol>
+      <div class="act"><span class="ai-ic"><svg class="i"><use href="/icons.svg#graduation-cap"/></svg></span><div><b>Add test</b><small>Maths · chapter 4 · Thu 17 Dec</small></div><em>Do it</em></div>
+      <div class="act"><span class="ai-ic"><svg class="i"><use href="/icons.svg#chart-line"/></svg></span><div><b>Show in GeoGebra</b><small>f(x)=2x+1 · g(x)=-x+4</small></div><em>Open</em></div>
+    </div>
   </div>
 </section>
 
-<section id="how">
-  <h2>How it works</h2>
-  <div class="steps">
-    <div><b>1</b><h3>Install</h3><p>Download Lessn for Android or Windows, or open the web app.</p></div>
-    <div><b>2</b><h3>Sign in to WebUntis</h3><p>Find your school and sign in with your normal WebUntis login.</p></div>
-    <div><b>3</b><h3>Create your Lessn account</h3><p>In the app (Menu → Lessn account) or <a href="/account">here on the website</a>. Your class group is waiting.</p></div>
+<section id="apps">
+  <div class="head reveal"><span class="eyebrow">Built-in apps</span><h2>The tools for every subject</h2><p>Right inside Lessn, no extra apps needed. And links to the apps you already use.</p></div>
+  <div class="apps reveal">
+    <span style="--c:#6557d2"><svg class="i"><use href="/icons.svg#chart-line"/></svg>GeoGebra</span><span style="--c:#0090ff"><svg class="i"><use href="/icons.svg#calculator"/></svg>Calculator</span>
+    <span style="--c:#30a46c"><svg class="i"><use href="/icons.svg#atom"/></svg>Periodic table</span><span style="--c:#8e4ec6"><svg class="i"><use href="/icons.svg#sigma"/></svg>Formula sheets</span>
+    <span style="--c:#f76b15"><svg class="i"><use href="/icons.svg#layers"/></svg>Flashcards</span><span style="--c:#e5484d"><svg class="i"><use href="/icons.svg#pen-tool"/></svg>Whiteboard</span>
+    <span style="--c:#12a594"><svg class="i"><use href="/icons.svg#zap"/></svg>Unit converter</span><span style="--c:#0d74ce"><svg class="i"><use href="/icons.svg#languages"/></svg>Translator</span>
+    <span style="--c:#d6409f"><svg class="i"><use href="/icons.svg#book-a"/></svg>Dictionary</span><span style="--c:#454b5c"><svg class="i"><use href="/icons.svg#globe"/></svg>Wikipedia</span>
+    <span style="--c:#f59e0b"><svg class="i"><use href="/icons.svg#cloud-sun"/></svg>Weather</span><span style="--c:#e2462c"><svg class="i"><use href="/icons.svg#flask-conical"/></svg>PhET experiments</span>
   </div>
+  <p class="center hint reveal">Plus quick links to Photomath, DeepL, Duolingo, Anki, Quizlet, Khan Academy, Serlo, Teams, Classroom and more.</p>
 </section>
 
 <section id="download" class="download">
-  <h2>Download</h2>
+  <div class="head reveal"><span class="eyebrow">Download</span><h2>Get Lessn</h2><p>Always the newest version, straight from this server. Lessn updates itself.</p></div>
   <div class="dl-grid">
-    <a class="dl" id="dl-android" href="/download/android"><span>🤖</span><b>Android</b><small id="v-android">Newest version</small><em>Download APK</em></a>
-    <a class="dl" id="dl-windows" href="/download/windows"><span>🪟</span><b>Windows</b><small id="v-windows">Newest version</small><em>Download installer</em></a>
-    <a class="dl" href="/app"><span>🌐</span><b>Web app</b><small>Works in every browser</small><em>Open</em></a>
+    <a class="dl reveal" href="/download/android" style="--c:#22c55e"><span class="dl-ic"><svg class="i"><use href="/icons.svg#android"/></svg></span><b>Android</b><small id="v-android">Newest version</small><em><svg class="i"><use href="/icons.svg#download"/></svg>Download APK</em></a>
+    <a class="dl reveal" href="/download/windows" style="--c:#0ea5e9"><span class="dl-ic"><svg class="i"><use href="/icons.svg#windows"/></svg></span><b>Windows</b><small id="v-windows">Newest version</small><em><svg class="i"><use href="/icons.svg#download"/></svg>Download installer</em></a>
+    <a class="dl reveal" href="/app" style="--c:#8b5cf6"><span class="dl-ic"><svg class="i"><use href="/icons.svg#globe"/></svg></span><b>Browser</b><small>No install needed</small><em><svg class="i"><use href="/icons.svg#arrow-right"/></svg>Open web app</em></a>
   </div>
-  <div class="hint-box">
-    <p><b>Android:</b> open the downloaded APK. The first time, Android asks to allow "Install unknown apps" for your browser. Updates come inside the app.</p>
-    <p><b>Windows:</b> run the installer. If SmartScreen appears: "More info" → "Run anyway". Lessn keeps running in the tray, so your phone can reach your PC.</p>
-  </div>
+  <ol class="steps reveal"><li><b>Install</b> Lessn and sign in with your WebUntis login.</li><li><b>Create</b> a free Lessn account in the setup (or <a href="/account#signup">here</a>).</li><li><b>Done.</b> Your class group and shared tests are there right away.</li></ol>
 </section>
 
 <section id="releases">
-  <h2>Releases</h2>
-  <p class="sub">All versions on this server. The apps update themselves; older versions are here if you need them.</p>
-  <div class="rel" id="rel"><p class="hint">Loading…</p></div>
+  <div class="head reveal"><span class="eyebrow">What's new</span><h2>Releases</h2></div>
+  <div class="rel reveal" id="rel"><p class="hint">Loading…</p></div>
 </section>
 
-<section id="designs" class="designs">
-  <h2>Designs from the community</h2>
-  <p class="sub">Themes, layouts and complete GUIs made in Lessn. In the app: Menu → Customize → Gallery.</p>
-  <div class="gal" id="gal"><p class="hint">Loading…</p></div>
+<section id="designs">
+  <div class="head reveal"><span class="eyebrow">Design gallery</span><h2>Designs by the community</h2><p>Publish your own look from the app. Apply one with a tap.</p></div>
+  <div class="gal reveal" id="gal"><p class="hint">Loading…</p></div>
 </section>
 
 <section id="privacy">
-  <h2>Privacy &amp; security</h2>
-  <div class="grid">
-    <div class="f"><span>🔐</span><b>Your WebUntis password stays yours</b><p>The app never sends it to the Lessn server. Your class is confirmed with a short-lived WebUntis token.</p></div>
-    <div class="f"><span>🛡️</span><b>Encrypted backups</b><p>Logins and AI keys are encrypted on your device with your Lessn password before they are saved.</p></div>
-    <div class="f"><span>📞</span><b>Direct calls</b><p>Audio and video go directly between the devices. The server only helps them find each other.</p></div>
-    <div class="f"><span>🗑️</span><b>Your data, your choice</b><p>Download everything saved for your account, or delete the account with all its data at any time.</p></div>
+  <div class="head reveal"><span class="eyebrow">Privacy</span><h2>Your data stays yours</h2></div>
+  <div class="priv">
+    <div class="card reveal"><svg class="i"><use href="/icons.svg#lock"/></svg><h3>Encrypted logins</h3><p>WebUntis, IServ and AI keys are encrypted with your password on your device. The server can't read them.</p></div>
+    <div class="card reveal"><svg class="i"><use href="/icons.svg#shield-check"/></svg><h3>No ads, no tracking</h3><p>No advertising, no analytics, no selling of data. Ever.</p></div>
+    <div class="card reveal"><svg class="i"><use href="/icons.svg#file-down"/></svg><h3>Your data to take</h3><p>Download everything saved for you, or delete your account in one step on the <a href="/account">account page</a>.</p></div>
+    <div class="card reveal"><svg class="i"><use href="/icons.svg#phone"/></svg><h3>Direct calls</h3><p>Calls go straight between the devices. The server only helps them find each other.</p></div>
   </div>
 </section>
 
 <section id="faq">
-  <h2>Questions</h2>
-  <details><summary>Is Lessn free?</summary><p>Yes. The AI features work with free AI providers, or with your own key if you want a specific model.</p></details>
-  <details><summary>Does my school need to do anything?</summary><p>No. Lessn uses the WebUntis and IServ login you already have.</p></details>
-  <details><summary>Do I need a Lessn account?</summary><p>No. The timetable, homework and tests work without it. With an account you get sync, backups, the messenger, class sharing and the design gallery.</p></details>
-  <details><summary>How do I get my data on a new phone?</summary><p>Install Lessn, tap "Have a Lessn account?" on the first screen and sign in. Settings, homework, notes, chats and designs come back, and the setup is skipped.</p></details>
-  <details><summary>Why does Android warn about the APK?</summary><p>Lessn is not in the Play Store, so Android asks once whether your browser may install apps. The app is signed, and updates only install if they come from the same source.</p></details>
-  <details><summary>Who can see my messages?</summary><p>Only the people in the chat. Messages are only shown to the server's admin when someone reports them.</p></details>
+  <div class="head reveal"><span class="eyebrow">Questions</span><h2>FAQ</h2></div>
+  <div class="faq reveal">
+    <details><summary>Is Lessn free?<svg class="i"><use href="/icons.svg#chevron-down"/></svg></summary><p>Yes. The AI can also be used for free; with your own key from Google, OpenAI or Anthropic it gets better.</p></details>
+    <details><summary>Does my school have to do anything?<svg class="i"><use href="/icons.svg#chevron-down"/></svg></summary><p>No. If your school uses WebUntis, you sign in with your normal login. IServ works too.</p></details>
+    <details><summary>How do I share a test with my class?<svg class="i"><use href="/icons.svg#chevron-down"/></svg></summary><p>In the Exams tab tap +, enter the test and leave "Share with your class" on. Everyone in your class who has Lessn gets it within seconds.</p></details>
+    <details><summary>Why are there two icons on my phone?<svg class="i"><use href="/icons.svg#chevron-down"/></svg></summary><p>"Lessn Chats" opens the messenger on its own, like a messaging app. Both use the same data.</p></details>
+    <details><summary>Can I use it without a Lessn account?<svg class="i"><use href="/icons.svg#chevron-down"/></svg></summary><p>Yes. Timetable, homework, tests, apps and the AI work without one. The account adds backup, chats, class sharing and the design gallery.</p></details>
+    <details><summary>I lost my phone. Is everything gone?<svg class="i"><use href="/icons.svg#chevron-down"/></svg></summary><p>No. Install Lessn on the new phone and sign in to your Lessn account; everything comes back and the setup is skipped.</p></details>
+  </div>
 </section>
+</main>
 
-<footer><span id="srv-name">Lessn</span> · <a href="/app">Web app</a> · <a href="/account">Account</a> · <a href="#download">Download</a> · <a href="#releases">Releases</a></footer>
+<footer>
+  <div class="f-brand"><img src="/icon.svg" alt=""><b id="srv-name">Lessn</b><small>Your school day in one app.</small></div>
+  <nav><a href="/app">Web app</a><a href="/account">Account</a><a href="#download">Download</a><a href="#releases">Releases</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></nav>
+</footer>
 </body>
 </html>

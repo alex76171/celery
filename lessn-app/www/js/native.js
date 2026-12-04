@@ -52,6 +52,7 @@ export const native = {
   setWidgetData: (json) => call('setWidgetData', { json }).catch(() => null),
   setChatConfig: (opts) => call('setChatConfig', opts).catch(() => null),
   setActiveChat: (conv) => call('setActiveChat', { conv }).catch(() => null),
+  callAudio: (opts) => call('callAudio', opts),
   pinWidget: (kind) => call('pinWidget', { kind }),
   takeRecordings: () => call('takeRecordings').catch(() => ({ items: [] })),
   takeCheckins: () => call('takeCheckins').catch(() => ({ log: {} })),

@@ -2,6 +2,8 @@
 'use strict';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (s) => document.querySelector(s);
+const I = (n) => `<svg class="i"><use href="/icons.svg#${n}"/></svg>`;
+$('#menu-btn')?.addEventListener('click', () => $('#nav')?.classList.toggle('open'));
 const KEY = 'lessn-web-session';
 const session = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
 const setSession = (s) => { try { if (s) localStorage.setItem(KEY, s); else localStorage.removeItem(KEY); } catch { /* private mode */ } };
@@ -22,21 +24,21 @@ function render() {
   if (S.me) { el.innerHTML = manageHtml(); bindManage(); return; }
   const up = S.mode === 'signup';
   el.innerHTML = `<div class="acc-card">
-    <div class="acc-hero"><img src="/icon.svg" alt=""><h1>${up ? 'Create your Lessn account' : 'Sign in to Lessn'}</h1>
+    <div class="acc-hero"><img src="/icon.svg" alt=""><h1>${up ? 'Create your Lessn account' : 'Welcome back'}</h1>
       <p>${up ? 'Your name and class come from WebUntis. Your WebUntis password is only used once to confirm your class and is never saved.' : 'Manage your account, devices and data.'}</p></div>
-    <div class="seg"><button class="${up ? '' : 'on'}" data-mode="signin">Sign in</button><button class="${up ? 'on' : ''}" data-mode="signup">Create account</button></div>
+    <div class="seg"><button class="${up ? '' : 'on'}" data-mode="signin">${I('log-in')} Sign in</button><button class="${up ? 'on' : ''}" data-mode="signup">${I('user-plus')} Create account</button></div>
     <form id="f" autocomplete="on">
-      ${up ? `<h3>1 · Your school</h3>
-        ${S.school ? `<div class="pick"><b>${esc(S.school.name)}</b><small>${esc(S.school.address)}</small><button type="button" class="link" id="change-school">Change</button></div>`
-        : `<input id="school-q" placeholder="School name or city" autocomplete="off"><div class="schools" id="schools"></div>`}
-        <h3>2 · Your WebUntis login</h3>
-        <input name="wu" placeholder="WebUntis username" autocomplete="off" required><input name="wp" type="password" placeholder="WebUntis password" autocomplete="off" required>
-        <h3>3 · Your Lessn account</h3>` : ''}
-      <input name="u" placeholder="Lessn username" autocomplete="username" autocapitalize="none" required>
-      <input name="p" type="password" placeholder="${up ? 'Password (at least 8 characters)' : 'Password'}" autocomplete="${up ? 'new-password' : 'current-password'}" required>
-      ${up ? '<input name="p2" type="password" placeholder="Repeat password" autocomplete="new-password" required>' : ''}
-      ${S.error ? `<p class="err">${esc(S.error)}</p>` : ''}
-      <button class="btn" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : up ? 'Create account' : 'Sign in'}</button>
+      ${up ? `<h3><span class="n">1</span>Your school</h3>
+        ${S.school ? `<div class="pick">${I('school')}<span><b>${esc(S.school.name)}</b><small>${esc(S.school.address)}</small></span><button type="button" class="link" id="change-school">Change</button></div>`
+        : `<div class="field">${I('school')}<input id="school-q" placeholder="School name or city" autocomplete="off"></div><div class="schools" id="schools"></div>`}
+        <h3><span class="n">2</span>Your WebUntis login</h3>
+        <div class="field">${I('user')}<input name="wu" placeholder="WebUntis username" autocomplete="off" required></div><div class="field">${I('key-round')}<input name="wp" type="password" placeholder="WebUntis password" autocomplete="off" required></div>
+        <h3><span class="n">3</span>Your Lessn account</h3>` : ''}
+      <div class="field">${I('user')}<input name="u" placeholder="Lessn username" autocomplete="username" autocapitalize="none" required></div>
+      <div class="field">${I('lock')}<input name="p" type="password" placeholder="${up ? 'Password (at least 8 characters)' : 'Password'}" autocomplete="${up ? 'new-password' : 'current-password'}" required></div>
+      ${up ? `<div class="field">${I('lock')}<input name="p2" type="password" placeholder="Repeat password" autocomplete="new-password" required></div>` : ''}
+      ${S.error ? `<p class="err">${I('circle-alert')}${esc(S.error)}</p>` : ''}
+      <button class="btn big" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : up ? `${I('rocket')}Create account` : `${I('log-in')}Sign in`}</button>
     </form>
     <p class="hint center">${up ? 'Then sign in with the same username in the Lessn app (Menu → Lessn account).' : 'No account yet? Create one; it takes a minute.'}</p>
   </div>`;
@@ -79,9 +81,10 @@ function render() {
 function manageHtml() {
   const m = S.me;
   return `<div class="acc-card wide">
-    <div class="me"><span class="av" style="--c:${esc(/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#5b6cff')}">${esc((m.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>
-      <div><h1>${esc(m.name)}</h1><p>${esc([`@${m.username}`, m.class, m.school].filter(Boolean).join(' · '))}</p>${m.status ? `<p class="hint">${esc(m.status)}</p>` : ''}</div></div>
-    <h3>Profile</h3>
+    <div class="me" style="--c:${esc(/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#6d4aff')}"><span class="av">${esc((m.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>
+      <div><h1>${esc(m.name)}</h1><p>${esc([`@${m.username}`, m.class, m.school].filter(Boolean).join(' · '))}</p>${m.status ? `<p>“${esc(m.status)}”</p>` : ''}</div></div>
+    <div class="me-stats"><div><b>${S.sessions.length}</b><small>devices</small></div><div><b>${esc(m.class || '–')}</b><small>class</small></div><div><b>${m.created ? esc(new Date(m.created).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })) : '–'}</b><small>member since</small></div></div>
+    <h3>${I('user')}Profile</h3>
     <div class="form2">
       <label>Name<input id="e-name" value="${esc(m.name)}"></label>
       <label>Status<input id="e-status" value="${esc(m.status)}" placeholder="e.g. Studying for the maths test"></label>
@@ -89,16 +92,16 @@ function manageHtml() {
       <label>Profile color<input id="e-color" type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#5b6cff')}"></label>
     </div>
     <button class="btn small" id="save">Save profile</button>
-    <h3>Devices</h3>
-    <div class="list">${S.sessions.map((s) => `<div class="li"><span><b>${esc(s.device || ({ android: 'Android phone', windows: 'Windows PC', web: 'Browser' }[s.platform]) || 'Device')}${s.current ? ' · this browser' : ''}</b><small>${esc([s.platform, s.version].filter(Boolean).join(' '))}${s.platform || s.version ? ' · ' : ''}${esc(new Date(s.last_used).toLocaleString())}</small></span>${s.current ? '' : `<button class="link" data-kick="${esc(s.id)}">Sign out</button>`}</div>`).join('')}</div>
-    <h3>Password</h3>
+    <h3>${I('monitor-smartphone')}Devices</h3>
+    <div class="list">${S.sessions.map((s) => `<div class="li">${I(s.platform === 'windows' ? 'monitor' : s.platform === 'android' ? 'smartphone' : 'globe')}<span><b>${esc(s.device || ({ android: 'Android phone', windows: 'Windows PC', web: 'Browser' }[s.platform]) || 'Device')}${s.current ? '<em class="tag">this browser</em>' : ''}</b><small>${esc([s.platform, s.version].filter(Boolean).join(' '))}${s.platform || s.version ? ' · ' : ''}${esc(new Date(s.last_used).toLocaleString())}</small></span>${s.current ? '' : `<button class="link" data-kick="${esc(s.id)}">Sign out</button>`}</div>`).join('')}</div>
+    <h3>${I('key-round')}Password</h3>
     <div class="form2"><label>Current password<input id="pw-old" type="password" autocomplete="current-password"></label><label>New password<input id="pw-new" type="password" autocomplete="new-password"></label></div>
     <button class="btn small ghost" id="pw">Change password</button>
     <p class="hint">After a password change, sign in again in the app so your encrypted backup uses the new password.</p>
-    <h3>Your data</h3>
-    <div class="row"><button class="btn small ghost" id="export">Download my data</button><button class="btn small ghost" id="out">Sign out</button></div>
+    <h3>${I('file-down')}Your data</h3>
+    <div class="row"><button class="btn small ghost" id="export">${I('download')}Download my data</button><button class="btn small ghost" id="out">${I('log-out')}Sign out</button><a class="btn small" href="/app">${I('globe')}Open the web app</a></div>
     <details class="danger"><summary>Delete account</summary><p>Deletes your account and everything saved for it on the server (synced data and files). Messages you sent stay in the chats.</p>
-      <input id="del-pw" type="password" placeholder="Password to confirm" autocomplete="current-password"><button class="btn small danger" id="del">Delete my account</button></details>
+      <input id="del-pw" type="password" placeholder="Password to confirm" autocomplete="current-password"><button class="btn small danger" id="del">${I('trash-2')}Delete my account</button></details>
   </div>`;
 }
 function bindManage() {

@@ -21,6 +21,17 @@ function push(accountId, ev) {
 // the phone's background connection (for notifications) does not count as "online"
 const foreground = (id) => [...(streams.get(id) || [])].some((r) => !r.lessnBg);
 const online = (id) => foreground(id);
+/** STUN/TURN servers for calls. With a TURN secret (coturn "use-auth-secret") every user gets credentials valid for a day. */
+function iceFor(acc) {
+  const c = config.get();
+  const list = [...(c.iceServers || [])];
+  const tu = c.turn;
+  if (tu?.urls && tu.secret) {
+    const username = `${Math.floor(Date.now() / 1000) + 86400}:${acc.id}`;
+    list.push({ urls: tu.urls, username, credential: crypto.createHmac('sha1', tu.secret).update(username).digest('base64') });
+  } else if (tu?.urls && tu.username) list.push({ urls: tu.urls, username: tu.username, credential: tu.credential });
+  return list;
+}
 function pushConv(convId, ev, exceptId) { for (const m of all('SELECT account_id FROM members WHERE conv_id = ?', convId)) if (m.account_id !== exceptId) push(m.account_id, ev); }
 function events(req, res, acc, url) {
   // who is listening: the app tells its device id, kind (pc / phone / web) and name (for the phone ↔ PC link)
@@ -30,7 +41,7 @@ function events(req, res, acc, url) {
   res.lessnSince = Date.now();
   res.lessnBg = url?.searchParams.get('bg') === '1';
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'Access-Control-Allow-Origin': '*' });
-  res.write(`retry: 3000\ndata: ${JSON.stringify({ type: 'hello', me: acc.id, iceServers: config.get().iceServers, motd: config.get().motd })}\n\n`);
+  res.write(`retry: 3000\ndata: ${JSON.stringify({ type: 'hello', me: acc.id, iceServers: iceFor(acc), motd: config.get().motd })}\n\n`);
   const wasOnline = foreground(acc.id);
   if (!streams.has(acc.id)) streams.set(acc.id, new Set());
   streams.get(acc.id).add(res);
@@ -87,8 +98,15 @@ function addMessage(convId, senderId, o) {
   if (senderId) run('UPDATE members SET last_read = ? WHERE conv_id = ? AND account_id = ?', m.id, convId, senderId);
   // every member gets the chat's name (for notifications) and whether they muted it
   const c = one('SELECT kind, name FROM convs WHERE id = ?', convId);
+  const delivered = [];
   for (const mem of all('SELECT account_id, muted FROM members WHERE conv_id = ?', convId)) {
     push(mem.account_id, { type: 'msg', message: m, convKind: c?.kind, convName: c?.kind === 'dm' ? '' : c?.name || '', muted: !!mem.muted });
+    // reached a device of that person right now: "delivered" (two grey ticks)
+    if (mem.account_id !== senderId && streams.has(mem.account_id)) delivered.push(mem.account_id);
+  }
+  for (const id of delivered) {
+    run('UPDATE members SET last_delivered = ? WHERE conv_id = ? AND account_id = ? AND last_delivered < ?', m.id, convId, id, m.id);
+    pushConv(convId, { type: 'delivered', conv: convId, user: id, upto: m.id }, id);
   }
   return m;
 }
@@ -172,7 +190,7 @@ async function callRoute(req, res, acc, convId) {
       c.people.set(acc.id, Date.now());
       c.everJoined += 1;
       pushConv(convId, { type: 'call-join', conv: convId, call: c.id, user: acc.id, name: acc.name }, acc.id);
-      return send(res, 200, { call: callOut(c), others, iceServers: config.get().iceServers });
+      return send(res, 200, { call: callOut(c), others, iceServers: iceFor(acc) });
     }
     case 'leave': if (c) leaveCall(acc.id, c); return send(res, 200, { ok: true });
     case 'decline': if (c) push(c.by, { type: 'call-decline', conv: convId, call: c.id, user: acc.id, name: acc.name }); return send(res, 200, { ok: true });
@@ -233,6 +251,13 @@ async function route(req, res, url) {
   let m = /^\/api\/files\/([\w-]{36})$/.exec(p);
   if (m) return download(req, res, acc, m[1]);
 
+  if (p === '/api/calls' && req.method === 'GET') {
+    // call history (like the phone app): newest first
+    const rows = all("SELECT m.* FROM messages m JOIN members mb ON mb.conv_id = m.conv_id AND mb.account_id = ? WHERE m.kind = 'call' ORDER BY m.id DESC LIMIT 80", acc.id);
+    const convCache = new Map();
+    const convName = (id) => { if (!convCache.has(id)) { const c = one('SELECT * FROM convs WHERE id = ?', id); convCache.set(id, c ? convOut(c, acc.id) : null); } return convCache.get(id); };
+    return send(res, 200, { calls: rows.map((r) => { const m = msgOut(r); const c = convName(r.conv_id); return { id: m.id, conv: m.conv, name: c?.name || '', color: c?.color || '', kind: c?.kind || 'dm', video: !!m.meta.video, missed: !!m.meta.missed, minutes: m.meta.minutes || 0, created: m.created, outgoing: m.from?.id === acc.id, from: m.from }; }) });
+  }
   if (p === '/api/convs' && req.method === 'GET') {
     const rows = all('SELECT c.* FROM convs c JOIN members m ON m.conv_id = c.id WHERE m.account_id = ? ORDER BY m.pinned DESC, c.updated DESC', acc.id);
     return send(res, 200, { convs: rows.map((c) => convOut(c, acc.id)), me: acc.id });
@@ -287,7 +312,14 @@ async function route(req, res, url) {
       const rows = after != null ? all('SELECT * FROM messages WHERE conv_id = ? AND id > ? ORDER BY id LIMIT 200', convId, after)
         : q ? all("SELECT * FROM messages WHERE conv_id = ? AND deleted = 0 AND text LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 50", convId, `%${q.replace(/[\\%_]/g, '\\$&')}%`)
           : all('SELECT * FROM messages WHERE conv_id = ? AND id < ? ORDER BY id DESC LIMIT 60', convId, before).reverse();
-      const reads = all('SELECT account_id, last_read FROM members WHERE conv_id = ?', convId);
+      // fetching the newest messages counts as "delivered" for them
+      const newest = rows.length ? rows[rows.length - 1].id : 0;
+      const mine2 = one('SELECT last_delivered FROM members WHERE conv_id = ? AND account_id = ?', convId, acc.id);
+      if (newest && mine2 && mine2.last_delivered < newest && after == null) {
+        run('UPDATE members SET last_delivered = ? WHERE conv_id = ? AND account_id = ?', newest, convId, acc.id);
+        pushConv(convId, { type: 'delivered', conv: convId, user: acc.id, upto: newest }, acc.id);
+      }
+      const reads = all('SELECT account_id, last_read, last_delivered FROM members WHERE conv_id = ?', convId);
       return send(res, 200, { messages: rows.map(msgOut), reads });
     }
     if (sub === '/messages' && req.method === 'POST') {

@@ -7,7 +7,7 @@ import { api, signedIn, has, whyNot, account, fileUrl, onLive, startLive, openAc
 import { native, hasNative } from './native.js';
 import { VERSION } from './core.js';
 
-const M = { convs: null, cur: null, msgs: {}, reads: {}, typing: {}, me: null, reply: null, edit: null, q: '', loading: false, more: {}, live: false, ice: null };
+const M = { convs: null, cur: null, msgs: {}, reads: {}, deliv: {}, typing: {}, me: null, reply: null, edit: null, q: '', loading: false, more: {}, live: false, ice: null, tab: 'chats', calls: null, contacts: null };
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉'];
 const myId = () => M.me || account()?.me?.id;
 const conv = (id = M.cur) => M.convs?.find((c) => c.id === id);
@@ -31,6 +31,7 @@ async function loadMessages(id, before) {
   M.msgs[id] = before ? [...j.messages.filter((m) => !cur.some((x) => x.id === m.id)), ...cur] : j.messages;
   M.more[id] = j.messages.length >= 60;
   M.reads[id] = Object.fromEntries(j.reads.map((r) => [r.account_id, r.last_read]));
+  M.deliv[id] = Object.fromEntries(j.reads.map((r) => [r.account_id, Math.max(r.last_delivered || 0, r.last_read || 0)]));
 }
 /** Messages that came while the app was closed. */
 async function catchUp(id) {
@@ -60,7 +61,7 @@ function ensureLive() {
 function onEvent(ev) {
   switch (ev.type) {
     case 'hello': M.me = ev.me; M.ice = ev.iceServers; break;
-    case 'reconnect': if (M.convs) { loadConvs(); if (M.cur && M.msgs[M.cur]) catchUp(M.cur); } break;
+    case 'reconnect': if (M.convs) { loadConvs(); if (M.cur && M.msgs[M.cur]) catchUp(M.cur); } flushOutbox(); break;
     case 'msg': {
       upsertMsg(ev.message);
       const c = conv(ev.message.conv);
@@ -83,6 +84,7 @@ function onEvent(ev) {
     }
     case 'msg-update': upsertMsg(ev.message); paint(ev.message.conv); break;
     case 'read-self': { const c = conv(ev.conv); if (c) { c.unread = 0; paintList(); } break; }
+    case 'delivered': { (M.deliv[ev.conv] ||= {})[ev.user] = ev.upto; if (M.cur === ev.conv) paintMsgs(); break; }
     case 'read': { (M.reads[ev.conv] ||= {})[ev.user] = ev.upto; if (M.cur === ev.conv) paintMsgs(); break; }
     case 'typing': {
       M.typing[ev.conv] = { name: ev.name, until: Date.now() + 4000 };
@@ -125,9 +127,16 @@ export function viewMsgs() {
   const archived = M.convs.filter((c) => c.me?.archived).length;
   const list = filtered();
   const chip = (k, l, n) => `<button class="chip ${f === k ? 'on' : ''}" data-act="lm-filter" data-f="${k}">${esc(l)}${n ? ` <em>${n}</em>` : ''}</button>`;
-  const side = `
+  const tabs = `<div class="lm-tabs">${[['chats', t('Chats'), 'messages-square', M.convs.filter((c) => c.unread && !c.me?.muted && !c.me?.archived).length], ['calls', t('Calls'), 'phone', 0], ['contacts', t('Contacts'), 'users', 0]].map(([k, l, ic, n]) => `<button class="${M.tab === k ? 'on' : ''}" data-act="lm-tab" data-v="${k}">${icon(ic)}<span>${esc(l)}</span>${n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>`;
+  if (M.tab === 'calls' || M.tab === 'contacts') {
+    const body = M.tab === 'calls' ? callsHtml() : contactsHtml();
+    const page = `${tabs}${body}`;
+    if (isDesk()) return `<div class="lm-split" ${designAttrs()}><div class="pad lm-wrap lm-side" ${designAttrs()}>${page}</div><div class="lm-main">${M.cur && conv() ? viewRoom() : `<div class="lm-pick">${icon('messages-square')}<h3>${esc(t('Lessn Messenger'))}</h3></div>`}</div></div>`;
+    return `<div class="pad lm-wrap" ${designAttrs()}>${page}</div>`;
+  }
+  const side = `${tabs}
     <div class="lm-top"><label class="search">${icon('search')}<input id="lm-q" placeholder="${esc(t('Search chats'))}" value="${esc(M.q)}" autocomplete="off"></label>
-      <button class="icon-btn" data-act="lm-design" aria-label="${esc(t('Chat design'))}">${icon('palette')}</button></div>
+      <button class="icon-btn" data-act="lm-design" aria-label="${esc(t('Chat design'))}">${icon('palette')}</button>${S.chatApp ? `<button class="icon-btn" data-act="chatapp-exit" aria-label="${esc(t('Open Lessn'))}">${icon('layout-grid')}</button>` : ''}</div>
     <div class="chips scroll lm-filters">${chip('all', t('All'))}${chip('unread', t('Unread'), M.convs.filter((c) => c.unread && !c.me?.archived).length)}${chip('groups', t('Groups'))}${archived ? chip('archived', t('Archived'), archived) : ''}</div>
     ${list.length || isDesk() ? `<div class="card chat-list lm-list">${listRows()}</div>` : emptyState('messages-square', f === 'all' ? t('No chats yet') : t('Nothing here'), f === 'all' ? t('Start one with the button below.') : '')}
     <button class="fab" data-act="lm-new" aria-label="${esc(t('New chat'))}">${icon('square-pen')}</button>`;
@@ -144,6 +153,59 @@ function filtered() {
   return (M.convs || []).filter((c) => (f === 'archived' ? c.me?.archived : !c.me?.archived)
     && (f !== 'unread' || c.unread) && (f !== 'groups' || c.kind !== 'dm')
     && (!q || c.name.toLowerCase().includes(q) || c.members.some((m) => m.name.toLowerCase().includes(q))));
+}
+// ---- calls tab (history like the phone app)
+async function loadCalls() { try { M.calls = (await api('/api/calls')).calls; } catch { M.calls = []; } if (S.view === 'msgs') render(); }
+function callsHtml() {
+  if (!M.calls) { loadCalls(); return skeleton(5); }
+  if (!M.calls.length) return emptyState('phone', t('No calls yet'), t('Call someone from a chat: tap the phone at the top.'));
+  return `<div class="card chat-list lm-calls">${M.calls.map((x) => `<div class="chat-row lm-row lm-call-row ${x.missed && !x.outgoing ? 'missed' : ''}">
+    <button class="lm-call-main" data-act="lm-open" data-id="${esc(x.conv)}">${avatar(x.name, x.color, false, x.kind === 'dm' ? '' : 'group')}
+      <span class="chat-row-text"><b>${esc(x.name)}</b><small>${icon(x.missed ? 'phone-missed' : x.outgoing ? 'arrow-up-right' : 'phone-incoming', 'mini')}${esc(x.missed ? (x.outgoing ? t('Not answered') : t('Missed call')) : x.outgoing ? t('Outgoing') : t('Incoming'))}${x.minutes ? ` · ${x.minutes} min` : ''} · ${esc(timeOf(x.created))}</small></span></button>
+    <button class="icon-btn lm-callback" data-act="lm-callback" data-id="${esc(x.conv)}" data-video="${x.video ? 1 : 0}" aria-label="${esc(t('Call'))}">${icon(x.video ? 'video' : 'phone')}</button></div>`).join('')}</div>`;
+}
+// ---- contacts tab (everyone in your class and your chats)
+async function loadContacts() {
+  try {
+    const j = await api('/api/users?q=');
+    const map = new Map((j.users || []).map((u) => [u.username, u]));
+    for (const c of M.convs || []) for (const m of c.members) if (m.id !== myId() && !map.has(m.username)) map.set(m.username, m);
+    M.contacts = [...map.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  } catch { M.contacts = []; }
+  if (S.view === 'msgs') render();
+}
+function contactsHtml() {
+  if (!M.contacts) { loadContacts(); return skeleton(6); }
+  const q = (M.cq || '').toLowerCase();
+  const list = M.contacts.filter((u) => !q || `${u.name} ${u.username}`.toLowerCase().includes(q));
+  let letter = '';
+  return `<label class="search">${icon('search')}<input id="lm-cq" placeholder="${esc(t('Search contacts'))}" value="${esc(M.cq || '')}" autocomplete="off"></label>
+    <button class="row lm-newgroup" data-act="lm-new-group"><span class="row-ic tint" style="--c:var(--wa-accent, var(--accent))">${icon('users')}</span><span class="row-text"><b>${esc(t('New group'))}</b></span></button>
+    ${list.length ? `<div class="card chat-list">${list.map((u) => { const L = (u.name || '?')[0].toUpperCase(); const sep = L !== letter ? `<div class="lm-letter">${esc((letter = L))}</div>` : ''; return `${sep}<div class="chat-row lm-row lm-contact">
+      <button class="lm-call-main" data-act="lm-dm" data-u="${esc(u.username)}">${avatar(u.name, u.color, u.online, 'small')}<span class="chat-row-text"><b>${esc(u.name)}</b><small>@${esc(u.username)}${u.class ? ` · ${esc(u.class)}` : ''}${u.status ? ` · ${esc(u.status)}` : ''}</small></span></button>
+      <button class="icon-btn" data-act="lm-dm-call" data-u="${esc(u.username)}" data-video="0" aria-label="${esc(t('Call'))}">${icon('phone')}</button><button class="icon-btn" data-act="lm-dm-call" data-u="${esc(u.username)}" data-video="1" aria-label="${esc(t('Video call'))}">${icon('video')}</button></div>`; }).join('')}</div>` : emptyState('users', t('No contacts found'))}`;
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'lm-cq') { M.cq = e.target.value; const y = document.querySelector('#main')?.scrollTop; render(); const i = document.getElementById('lm-cq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (y != null) document.querySelector('#main').scrollTop = y; } });
+// ---- long-press a chat in the list: pin, mute, archive, mark read
+let rowHold = null;
+document.addEventListener('touchstart', (e) => {
+  const row = e.target.closest('.lm-list .lm-row[data-id]');
+  if (!row) return;
+  clearTimeout(rowHold);
+  rowHold = setTimeout(() => { rowHold = 'fired'; chatRowMenu(row.dataset.id); }, 480);
+}, { passive: true });
+document.addEventListener('touchmove', () => { if (rowHold !== 'fired') clearTimeout(rowHold); }, { passive: true });
+document.addEventListener('touchend', (e) => { if (rowHold === 'fired') { e.preventDefault(); rowHold = null; } else clearTimeout(rowHold); });
+document.addEventListener('contextmenu', (e) => { const row = e.target.closest('.lm-list .lm-row[data-id]'); if (row) { e.preventDefault(); chatRowMenu(row.dataset.id); } });
+function chatRowMenu(id) {
+  const c = conv(id);
+  if (!c) return;
+  const r = (k, ic, l) => `<button class="row" data-act="lm-row-set" data-id="${esc(id)}" data-k="${k}"><span class="row-ic">${icon(ic)}</span><span class="row-text"><b>${esc(l)}</b></span></button>`;
+  openSheet(() => `<h2 class="sheet-title">${avatar(c.name, c.color, false, 'small')}${esc(c.name)}</h2><div class="card">
+    ${c.unread ? r('read', 'check-check', t('Mark as read')) : ''}
+    ${r('pinned', 'star', c.me?.pinned ? t('Unpin') : t('Pin to the top'))}
+    ${r('muted', c.me?.muted ? 'bell' : 'bell-off', c.me?.muted ? t('Unmute') : t('Mute'))}
+    ${r('archived', 'archive', c.me?.archived ? t('Unarchive') : t('Archive'))}</div>`);
 }
 const listRows = () => filtered().map(convRow).join('') || `<div class="row"><small>${esc(t('Nothing here'))}</small></div>`;
 function convRow(c) {
@@ -228,15 +290,17 @@ function msgHtml(m, prev, c) {
     if (m.text) body += `<span class="txt">${linkify(m.text)}</span>`;
   }
   const reacts = Object.entries(m.reactions || {}).filter(([, ids]) => ids.length);
-  const readByAll = me && c.members.filter((x) => x.id !== myId()).every((x) => (M.reads[c.id]?.[x.id] || 0) >= m.id);
+  const others = c.members.filter((x) => x.id !== myId());
+  const readByAll = me && others.every((x) => (M.reads[c.id]?.[x.id] || 0) >= m.id);
+  const deliveredAll = me && others.every((x) => Math.max(M.deliv[c.id]?.[x.id] || 0, M.reads[c.id]?.[x.id] || 0) >= m.id);
   return `${sep}<div class="msg ${me ? 'me' : 'them'} ${first ? 'first' : ''} ${m.pending ? 'pending' : ''}" data-mid="${m.id}"><span class="lm-swipe-ic">${icon('reply')}</span>
     ${!me && c.kind !== 'dm' ? (first ? avatar(m.from?.name, m.from?.color, false, 'small') : '<span class="lm-av small ghost"></span>') : ''}
-    <div class="bubble ${m.kind}" data-act="lm-menu" data-id="${m.id}">
+    <div class="bubble ${m.kind}" data-act="${m.failed ? 'lm-retry' : 'lm-menu'}" data-id="${m.id}">
       ${!me && c.kind !== 'dm' && first ? `<span class="who" style="--c:${esc(m.from?.color || colorFor(m.from?.name || ''))}">${esc(m.from?.name || '')}</span>` : ''}
       ${m.meta?.forwarded ? `<span class="lm-fwd">${icon('reply', 'mini')}${esc(t('Forwarded'))}</span>` : ''}
       ${reply ? `<span class="lm-quote" data-act="lm-goto" data-id="${reply.id}"><b>${esc(reply.from?.name || '')}</b>${esc(preview(reply).slice(0, 90))}</span>` : ''}
       ${body}
-      <small>${m.pinned ? icon('star', 'mini') : ''}${m.edited && !m.deleted ? `${esc(t('edited'))} · ` : ''}${esc(new Date(m.created).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}${me ? (m.pending ? `<i class="ticks">${icon('clock', 'mini')}</i>` : `<i class="ticks ${readByAll ? 'read' : ''}">${icon('check', 'mini')}${readByAll ? icon('check', 'mini') : ''}</i>`) : ''}</small>
+      <small>${m.pinned ? icon('star', 'mini') : ''}${m.edited && !m.deleted ? `${esc(t('edited'))} · ` : ''}${esc(new Date(m.created).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}${me ? (m.failed ? `<i class="ticks failed">${icon('circle-alert', 'mini')}</i>` : m.pending ? `<i class="ticks">${icon('clock', 'mini')}</i>` : `<i class="ticks ${readByAll ? 'read' : ''}">${icon('check', 'mini')}${readByAll || deliveredAll ? icon('check', 'mini') : ''}</i>`) : ''}</small>
     </div>
     ${isDesk() && !m.pending ? `<button class="lm-hover-reply" data-act="lm-do" data-do="reply" data-id="${m.id}" aria-label="${esc(t('Reply'))}">${icon('reply')}</button>` : ''}
     ${reacts.length ? `<div class="lm-reacts">${reacts.map(([e, ids]) => `<button class="${ids.includes(myId()) ? 'on' : ''}" data-act="lm-react" data-id="${m.id}" data-e="${esc(e)}">${esc(e)}${ids.length > 1 ? ` ${ids.length}` : ''}</button>`).join('')}</div>` : ''}
@@ -410,9 +474,17 @@ async function sendText() {
     upsertMsg(j.message);
     if (M.cur === id) paintMsgs();
   } catch (e) {
-    M.msgs[id] = M.msgs[id].filter((x) => x !== tmp);
-    if (M.cur === id) { paintMsgs(); if (!el.value) el.value = text; }
-    toast(t(e.message), 'err');
+    // no connection: the message waits (like SMS) and is sent as soon as the server is reachable again
+    if (/fetch|network|timeout|abort|offline|not reachable|Failed/i.test(e.message || '') || !navigator.onLine) {
+      tmp.failed = true; tmp.pending = false;
+      saveOutbox();
+      if (M.cur === id) paintMsgs();
+      toast(t('No connection. The message is sent when you are online again.'));
+    } else {
+      M.msgs[id] = M.msgs[id].filter((x) => x !== tmp);
+      if (M.cur === id) { paintMsgs(); if (!el.value) el.value = text; }
+      toast(t(e.message), 'err');
+    }
   }
 }
 async function uploadFile(file, extra = {}) {
@@ -435,6 +507,54 @@ function paintReply() {
   const m = (M.msgs[M.cur] || []).find((x) => x.id === (M.reply || M.edit));
   el.hidden = !m;
   if (m) el.innerHTML = `${icon(M.edit ? 'pencil' : 'reply')}<span><b>${esc(M.edit ? t('Edit message') : m.from?.name || '')}</b>${esc(preview(m).slice(0, 90))}</span><button class="icon-btn" data-act="lm-reply-x">${icon('x')}</button>`;
+}
+
+// ------------------------------------------------------------ outbox (messages written while offline)
+function saveOutbox() {
+  const out = [];
+  for (const [conv, list] of Object.entries(M.msgs)) for (const m of list) if (m.failed) out.push({ conv, text: m.text, replyTo: m.replyTo, created: m.created, _k: m._k });
+  try { localStorage.setItem('lessn:outbox', JSON.stringify(out)); } catch { /* full */ }
+}
+let flushing = false;
+async function flushOutbox() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    // messages from before a restart
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem('lessn:outbox') || '[]'); } catch { /* none */ }
+    for (const o of saved) {
+      const list = (M.msgs[o.conv] ||= []);
+      if (!list.some((x) => x._k === o._k)) list.push({ id: Number.MAX_SAFE_INTEGER - o.created, conv: o.conv, kind: 'text', text: o.text, failed: true, created: o.created, from: { id: myId() }, replyTo: o.replyTo, reactions: {}, _k: o._k });
+    }
+    for (const [conv, list] of Object.entries(M.msgs)) {
+      for (const m of list.filter((x) => x.failed)) {
+        m.failed = false; m.pending = true;
+        try {
+          const j = await api(`/api/convs/${conv}/messages`, { method: 'POST', body: { text: m.text, replyTo: m.replyTo || undefined } });
+          const i = list.indexOf(m);
+          if (i >= 0) { j.message._k = m._k; list[i] = j.message; }
+          upsertMsg(j.message);
+        } catch { m.failed = true; m.pending = false; break; }
+      }
+      if (M.cur === conv) paintMsgs();
+    }
+    saveOutbox();
+  } finally { flushing = false; }
+}
+window.addEventListener('online', () => setTimeout(flushOutbox, 1500));
+setTimeout(() => { try { if (JSON.parse(localStorage.getItem('lessn:outbox') || '[]').length) setTimeout(flushOutbox, 4000); } catch { /* none */ } }, 0);
+
+/** Sends a text to a chat by name or username (used by the AI helper). */
+export async function sendTo(to, text) {
+  if (!M.convs) { M.loading = false; await loadConvs(); }
+  const q = String(to || '').toLowerCase().replace(/^@/, '');
+  let c = (M.convs || []).find((x) => x.name.toLowerCase() === q) || (M.convs || []).find((x) => x.members.some((m) => m.username === q && x.kind === 'dm'))
+    || (M.convs || []).find((x) => x.name.toLowerCase().includes(q));
+  if (!c) { const j = await api('/api/convs', { method: 'POST', body: { kind: 'dm', with: q } }); c = j.conv; M.convs = [c, ...(M.convs || [])]; }
+  const j = await api(`/api/convs/${c.id}/messages`, { method: 'POST', body: { text } });
+  upsertMsg(j.message);
+  return c;
 }
 
 // ------------------------------------------------------------ voice messages
@@ -714,6 +834,9 @@ async function startCall(video, join = false) {
   } catch { toast(t('Camera or microphone permission is needed'), 'err'); return; }
   Object.assign(C, { conv: c.id, video, muted: false, camOff: !video, started: Date.now(), connectedAt: 0, phase: join ? 'connecting' : 'calling', min: false, front: true, hand: false, dm: c.kind === 'dm' });
   window.__lessnInCall = true;
+  // phone call routing: earpiece for voice, loudspeaker for video
+  C.speaker = !!video;
+  if (androidApp()) native.callAudio?.({ on: true, speaker: C.speaker }).catch?.(() => {});
   callUi();
   if (!join) tone('back');
   try {
@@ -743,11 +866,26 @@ function peer(id) {
     paintCall();
   };
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'connected' && C.phase !== 'live') { C.phase = 'live'; C.connectedAt = Date.now(); stopTone(); clearTimeout(C.noAnswer); }
-    if (['failed', 'closed'].includes(pc.connectionState)) { C.peers.delete(id); if (C.dm && !C.peers.size && C.phase === 'live') { endCall(true); return; } }
+    const st = pc.connectionState;
+    if (st === 'connected') {
+      p.restarts = 0; clearTimeout(p.dropTimer); C.reconnecting = false;
+      if (C.phase !== 'live') { C.phase = 'live'; C.connectedAt = Date.now(); stopTone(); clearTimeout(C.noAnswer); }
+    }
+    // the network changed (Wi-Fi ↔ mobile data) or dropped for a moment: reconnect instead of hanging up
+    if (st === 'disconnected') { clearTimeout(p.dropTimer); p.dropTimer = setTimeout(() => { if (pc.connectionState === 'disconnected') restartIce(p); }, 3500); C.reconnecting = true; }
+    if (st === 'failed') {
+      if ((p.restarts || 0) < 3) { C.reconnecting = true; restartIce(p); } else { C.peers.delete(id); C.reconnecting = false; if (C.dm && !C.peers.size && C.phase === 'live') { endCall(true, t('Connection lost')); return; } }
+    }
+    if (st === 'closed') { C.peers.delete(id); if (C.dm && !C.peers.size && C.phase === 'live') { endCall(true); return; } }
     paintCall();
   };
   return p;
+}
+/** New network path for a call (ICE restart). Only one side starts it, so the offers don't collide. */
+async function restartIce(p) {
+  p.restarts = (p.restarts || 0) + 1;
+  if (myId() > p.id) return; // the other side restarts
+  try { await p.pc.setLocalDescription(await p.pc.createOffer({ iceRestart: true })); signal(p.id, { sdp: p.pc.localDescription }); } catch (e) { console.warn('ice restart', e); }
 }
 async function connect(id, offer) {
   const p = peer(id);
@@ -810,6 +948,7 @@ function endCall(tellServer = true, reason = '') {
   Object.assign(C, { conv: null, call: null, local: null, screen: null, states: {}, phase: '', min: false });
   clearInterval(C.timer); clearInterval(C.levelTimer);
   window.__lessnInCall = false;
+  if (androidApp()) native.callAudio?.({ on: false }).catch?.(() => {});
   document.documentElement.classList.remove('call-min');
   const root = document.getElementById('call-root');
   if (!root) return;
@@ -841,6 +980,7 @@ function callUi() {
   paintCall();
 }
 function statusText() {
+  if (C.reconnecting && C.phase === 'live') return t('Reconnecting…');
   if (C.phase === 'calling') return t('Calling…');
   if (C.phase === 'ringing') return t('Ringing…');
   if (C.phase === 'connecting') return t('Connecting…');
@@ -902,6 +1042,7 @@ function paintCall() {
   const touch = matchMedia('(pointer: coarse)').matches;
   root.querySelector('.cl-controls').innerHTML = `<div class="cl-row">
       ${btn('lm-c-mute', icon(C.muted ? 'mic-off' : 'mic'), C.muted ? t('Unmute') : t('Mute'), C.muted ? 'on' : '')}
+      ${androidApp() ? btn('lm-c-speaker', icon(C.speaker ? 'volume-2' : 'ear'), t('Speaker'), C.speaker ? 'on' : '') : ''}
       ${btn('lm-c-cam', icon(C.camOff ? 'video-off' : 'video'), t('Camera'), C.camOff ? '' : 'on')}
       ${!C.camOff && touch ? btn('lm-c-flip', icon('switch-camera'), t('Flip')) : ''}
       ${navigator.mediaDevices?.getDisplayMedia && !touch ? btn('lm-c-screen', icon('monitor'), t('Share screen'), C.screen ? 'on' : '') : ''}
@@ -1111,9 +1252,13 @@ function pop() {
   } catch { /* no audio */ }
 }
 /** Opens a chat from a notification. */
-export async function openChat(id) {
-  if (!M.convs) { M.loading = false; await loadConvs(); }
-  if (conv(id)) openConv(id); else setView('msgs', 'left');
+export async function openChat(id, { ringing = false } = {}) {
+  M.loading = false; await loadConvs();
+  const c = conv(id);
+  if (!c) { setView('msgs', 'left'); return; }
+  await openConv(id);
+  // opened from a call notification: show the ringing screen if the call is still on
+  if (ringing && c.call && !C.conv) ring({ conv: id, call: c.call.id, video: !!c.call.video, from: { name: c.kind === 'dm' ? c.name : (c.call.people?.[0]?.name || c.name), color: c.color } });
 }
 
 // ------------------------------------------------------------ clicks
@@ -1158,6 +1303,18 @@ export function msgAction(act, d, el) {
     'lm-jump': () => { const sc = chatBox(); if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' }); M.newBelow = 0; paintJump(); },
     'lm-info': infoSheet,
     'lm-filter': () => { M.filter = d.f; render(); },
+    'chatapp-exit': () => import('./chatapp.js').then((m) => m.exitChatApp()),
+    'lm-tab': () => { M.tab = d.v; if (d.v === 'calls') M.calls = null; if (d.v === 'contacts') M.contacts = null; render(); },
+    'lm-callback': async () => { await openConv(d.id); startCall(d.video === '1'); },
+    'lm-dm-call': async () => { const j = await api('/api/convs', { method: 'POST', body: { kind: 'dm', with: d.u } }); if (!conv(j.conv.id)) M.convs = [j.conv, ...(M.convs || [])]; await openConv(j.conv.id); startCall(d.video === '1'); },
+    'lm-retry': () => flushOutbox(),
+    'lm-row-set': async () => {
+      closeSheet(true);
+      const c = conv(d.id);
+      if (!c) return;
+      if (d.k === 'read') { const list = M.msgs[c.id]; const upto = list?.length ? list[list.length - 1].id : c.last?.id; c.unread = 0; if (upto) api(`/api/convs/${c.id}/read`, { method: 'POST', body: { upto } }).catch(() => {}); paintList(); render(); return; }
+      try { const j = await api(`/api/convs/${c.id}/settings`, { method: 'POST', body: { [d.k]: !c.me?.[d.k] } }); M.convs = M.convs.map((x) => (x.id === j.conv.id ? j.conv : x)); M.convs.sort((a, b) => (b.me?.pinned - a.me?.pinned) || (b.updated - a.updated)); render(); } catch (e) { toast(t(e.message), 'err'); }
+    },
     'lm-design': designSheet, 'lm-design-set': () => setDesign(d.k, d.v),
     'lm-enter': () => setDesign('msgEnter', S.settings.msgEnter === false),
     'lm-emoji': emojiSheet,
@@ -1189,6 +1346,7 @@ export function msgAction(act, d, el) {
     'lm-c-cam': toggleCam, 'lm-c-screen': toggleScreen,
     'lm-c-hand': () => { C.hand = !C.hand; sendState(); paintCall(); },
     'lm-c-flip': flipCam,
+    'lm-c-speaker': () => { C.speaker = !C.speaker; native.callAudio?.({ on: true, speaker: C.speaker }).catch?.(() => {}); paintCall(); },
     'lm-c-min': () => { C.min = true; paintCall(); if (C.conv && M.cur !== C.conv) openConv(C.conv); },
     'lm-c-max': () => { C.min = false; paintCall(); },
     'lm-c-ui': () => { const r = document.getElementById('call-root'); if (r?.classList.contains('ui-off')) uiSoon(); else if (r?.classList.contains('video-mode')) { clearTimeout(C.uiTimer); r.classList.add('ui-off'); } },

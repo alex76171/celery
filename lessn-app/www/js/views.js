@@ -8,6 +8,7 @@ import { classExams, byLabel, inClass, classConf } from './classhub.js';
 import { allHomework, hwDoneAny, homeBlocks, examId } from './assist.js';
 import { homeLayout, tasksOpts, examsOpts } from './customize.js';
 import { widgetsBlock } from './widgets.js';
+import { heroBlock } from './home.js';
 import { msgHomeBlock } from './messenger.js';
 import { classHomeBlock } from './classhub.js';
 import { calendarExams } from './planner.js';
@@ -243,7 +244,7 @@ export function viewToday() {
       holiday: holidayHero(S.day),
       cancelled: cancelled.length ? `<div class="cancel-alert pop">${icon('ban')}<span><b>${esc(cancelled.length === 1 ? t('1 lesson cancelled') : t('{n} lessons cancelled', { n: cancelled.length }))}</b>${esc(cancelled.map((l) => subjName(l, true)).join(', '))}</span></div>` : '',
     };
-    if (isToday) Object.assign(B, { widgets: widgetsBlock(), now: nowCard(list), ...homeBlocks(), news: newsCards(), messages: msgHomeBlock(), class: classHomeBlock(), exams: upcomingExams() });
+    if (isToday) Object.assign(B, { hero: heroBlock(), widgets: widgetsBlock(), now: nowCard(list), ...homeBlocks(), news: newsCards(), messages: msgHomeBlock(), class: classHomeBlock(), exams: upcomingExams() });
     if (!list.length) {
       B.lessons = hol ? '' : emptyState('coffee', t('No lessons'), t('Nothing scheduled for this day.'));
     } else {
@@ -427,12 +428,23 @@ export function viewTasks() {
 }
 
 // ---------------------------------------------------------------- Exams
-export function allExams() {
+function everyExam() {
   const mine = store.myExams().map((e) => ({ ...e, mine: true }));
   const own = [...(S.exams || []), ...mine, ...calendarExams().map((e) => ({ ...e, mine: true }))];
   // classmates' tests, unless the same test is already known (same subject and day)
   const known = new Set(own.map((e) => `${e.subject}|${e.date}`));
   return [...own, ...classExams().filter((e) => !known.has(`${e.subject}|${e.date}`))];
+}
+/** Tests from today on. Tests that already happened are gone from every list (the AI knows them as past). */
+export function allExams() {
+  const today = toUntisDate(new Date());
+  return everyExam().filter((e) => e.date >= today);
+}
+/** Tests that already happened (newest first), e.g. for the AI and grades. */
+export function pastExams(days = 120) {
+  const today = toUntisDate(new Date());
+  const from = toUntisDate(new Date(Date.now() - days * 864e5));
+  return everyExam().filter((e) => e.date < today && e.date >= from).sort((a, b) => b.date - a.date);
 }
 
 function examCard(e, past, i) {
@@ -465,7 +477,6 @@ export function viewExams() {
   const O = examsOpts();
   return `<div class="pad ${O.compact ? 'exams-compact' : ''} ${O.countdown ? '' : 'no-countdown'}">
     ${up.length ? `<div class="section-title">${esc(t('Upcoming'))} · ${up.length}</div>${up.map((e, i) => examCard(e, false, i)).join('')}` : emptyState('shield-check', t('No upcoming exams'))}
-    ${past.length && O.past ? `<details class="past"><summary>${icon('chevron-down')}${esc(t('Past exams'))} · ${past.length}</summary>${past.map((e, i) => examCard(e, true, i)).join('')}</details>` : ''}
     ${fab}
   </div>`;
 }

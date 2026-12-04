@@ -32,13 +32,20 @@ import * as CZ from './customize.js';
 import * as SRV from './srv.js';
 import * as MSG from './messenger.js';
 import * as WG from './widgets.js';
+import * as AX from './aictx.js';
+import * as APPS from './apps.js';
+import * as HOME from './home.js';
+import { BLOCKS } from './rich.js';
 window.__lessnAssist = A;
+window.__lessnActionCard = AX.actionCard;
+window.__lessnApps = APPS.APPS;
+window.__lessnSrvMe = () => SRV.account()?.me?.name;
 window.__lessnViews = { allExams };
 window.__lessnMessenger = MSG._messengerState;
 /** Windows notifications (and Android launch targets) open a screen through this. */
 window.__lessnOpen = (target) => { const x = String(target || ''); if (x.startsWith('chat:')) MSG.openChat(x.slice(5)); else if (x === 'msgs') setView('msgs', 'left'); };
 
-const DESK_NAV = [['today', 'Home', 'house'], ['week', 'Timetable', 'calendar-days'], ['calendar', 'Calendar', 'calendar-heart'], ['tasks', 'Homework', 'clipboard-list'], ['exams', 'Exams', 'graduation-cap'], ['ai', 'AI helper', 'sparkles'],
+const DESK_NAV = [['today', 'Home', 'house'], ['week', 'Timetable', 'calendar-days'], ['calendar', 'Calendar', 'calendar-heart'], ['tasks', 'Homework', 'clipboard-list'], ['exams', 'Exams', 'graduation-cap'], ['ai', 'AI helper', 'sparkles'], ['apps', 'Apps', 'layout-grid'],
   ['iserv', 'IServ', 'school'], ['is-chat', 'Messenger', 'messages-square'], ['is-mail', 'E-Mail', 'mail'], ['is-files', 'Files', 'folders'], ['grades', 'Grades', 'award'], ['recorder', 'Summaries', 'audio-lines'], ['msgs', 'Lessn Chat', 'messages-square'], ['pc', 'Phone', 'smartphone'], ['customize', 'Customize', 'paintbrush'], ['more', 'Menu', 'layout-grid']];
 const tabList = () => (isDesktop()
   ? DESK_NAV.map(([id, label, ic]) => ({ id, label, icon: ic }))
@@ -46,7 +53,7 @@ const tabList = () => (isDesktop()
 const TITLES = {
   grades: 'Grades', recorder: window.Capacitor?.isDesktop ? 'Summaries' : 'Lesson recorder', calendar: 'Calendar', links: 'Linked apps', 'ai-settings': 'AI helpers', pc: window.Capacitor?.isDesktop ? 'Phone' : 'PC', iserv: 'IServ', attendance: 'Attendance', ai: 'AI helper', 'ai-chat': 'AI helper',
   'is-chat': 'Messenger', 'is-room': 'Chat', 'is-mail': 'E-Mail', 'is-files': 'Files', 'is-cal': 'Calendar', 'is-notes': 'Notifications', 'is-tasks': 'Tasks',
-  today: 'Home', week: 'Timetable', tasks: 'Homework', exams: 'Exams', customize: 'Customize', msgs: 'Messenger', 'msg-room': 'Chat',
+  today: 'Home', week: 'Timetable', tasks: 'Homework', exams: 'Exams', customize: 'Customize', msgs: 'Messenger', 'msg-room': 'Chat', apps: 'Apps',
 };
 const PARENT = { 'msg-room': 'msgs', 'is-chat': 'iserv', 'is-mail': 'iserv', 'is-files': 'iserv', 'is-cal': 'iserv', 'is-notes': 'iserv', 'is-tasks': 'iserv', 'is-room': 'is-chat', 'ai-chat': 'ai' };
 const isRoot = (v) => v === 'more' || (isDesktop() ? DESK_NAV.some(([id]) => id === v) : A.userTabs().includes(v));
@@ -56,7 +63,7 @@ const SUBVIEWS = new Proxy({}, { get: (_, v) => (typeof v === 'string' && !isRoo
 const ORDER = ['today', 'week', 'calendar', 'tasks', 'exams', 'ai', 'ai-chat', 'more', 'grades', 'iserv', 'attendance', 'recorder', 'is-chat', 'is-mail', 'is-files', 'is-cal', 'is-notes', 'is-tasks', 'is-room', 'ai-settings', 'pc', 'links', 'msgs', 'msg-room', 'customize'];
 
 // ---------------------------------------------------------------- shell
-const navHtml = () => `<nav class="tabs">${isDesktop() ? `<div class="side-brand"><img src="icon.png" alt=""><b>Lessn</b></div>` : ''}<span class="tab-ind" id="tab-ind"></span>${tabList().map((x) => `<button data-act="tab" data-view="${x.id}" id="tab-${x.id}">${icon(x.icon)}<span>${esc(t(x.label))}</span></button>`).join('')}</nav>`;
+const navHtml = () => { const list = tabList(); const mid = Math.ceil(list.length / 2); return `<nav class="tabs">${isDesktop() ? `<div class="side-brand"><img src="icon.png" alt=""><b>Lessn</b></div>` : ''}<span class="tab-ind" id="tab-ind"></span>${list.map((x, i) => `<button data-act="tab" data-view="${x.id}" id="tab-${x.id}" style="order:${i < mid ? i : i + 1}">${icon(x.icon)}<span>${esc(t(x.label))}</span></button>`).join('')}${isDesktop() ? '' : `<button class="dock-add" data-act="quick-add" style="order:${mid}" aria-label="${esc(t('Quick add'))}">${icon('plus')}</button>`}</nav>`; };
 function renderShell() {
   document.body.innerHTML = `
   <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -95,7 +102,7 @@ export function updateHeader() {
     today: S.settings.appTitle || relDay(S.day), week: S.element ? S.element.label : t('Timetable'),
     tasks: t('Homework'), exams: t('Exams'), more: t('Menu'),
   };
-  title.textContent = v === 'is-room' ? IS.roomTitle() : v === 'ai-chat' ? A.chatTitle() : titles[v] || t(TITLES[v] || '');
+  title.textContent = v === 'is-room' ? IS.roomTitle() : v === 'ai-chat' ? A.chatTitle() : S.chatApp && v === 'msgs' ? 'Lessn Chats' : titles[v] || t(TITLES[v] || '');
   $('#app').classList.toggle('chat-mode', v === 'is-room' || v === 'ai-chat' || v === 'msg-room');
   syncBars();
   const now = toUntisDate(new Date());
@@ -144,7 +151,7 @@ export function render() {
     today: viewToday, week: viewWeek, tasks: viewTasks, exams: viewExams, more: viewMore, grades: viewGrades, attendance: viewAttendance,
     recorder: viewRecorder, iserv: IS.viewIServHub, 'is-chat': IS.viewChats, 'is-room': IS.viewRoom, 'is-mail': IS.viewMail,
     'is-files': IS.viewFiles, 'is-cal': IS.viewCalendar, 'is-notes': IS.viewNotes, 'is-tasks': IS.viewTasksIServ, ai: A.viewAI, 'ai-chat': A.viewAIChat, 'ai-settings': viewAISettings, pc: viewPC, calendar: P.viewCalendar, links: LK.viewLinks,
-    customize: CZ.viewCustomize, msgs: MSG.viewMsgs, 'msg-room': MSG.viewRoom,
+    customize: CZ.viewCustomize, msgs: MSG.viewMsgs, 'msg-room': MSG.viewRoom, apps: APPS.viewApps,
   };
   if ((S.view === 'is-room' || S.view === 'ai-chat' || S.view === 'msg-room') && lastView === S.view && !S.anim) { if (S.view === 'msg-room') MSG.refreshRoom(); updateHeader(); return; }
   content.innerHTML = views[S.view]();
@@ -289,9 +296,20 @@ function onClick(e) {
   if (d.act === 'feat-off') { toast(d.why || t('Not available right now'), 'err'); return; }
   if ((d.act.startsWith('srv-') || d.act.startsWith('acc-') || d.act === 'account') && SRV.srvAction(d.act, d, el)) return;
   if ((d.act.startsWith('cz-') || d.act === 'gallery') && CZ.customizeAction(d.act, d, el)) return;
-  if (d.act.startsWith('lm-') && MSG.msgAction(d.act, d, el)) return;
+  if ((d.act.startsWith('lm-') || d.act === 'chatapp-exit') && MSG.msgAction(d.act, d, el)) return;
   if ((d.act.startsWith('cls-') || ['hw-share', 'hw-unshare', 'ev-share'].includes(d.act)) && CH.classAction(d.act, d)) return;
   if (d.act.startsWith('wg-') && WG.widgetAction(d.act, d)) return;
+  if (d.act === 'quick-add') { HOME.openQuickAdd(); return; }
+  if (d.act.startsWith('qa-') && HOME.quickAction(d.act)) return;
+  if (/^(app|gg|calc|cv|pt|fo|wiki|tr|phet|fc|wb)-/.test(d.act) && APPS.appsAction(d.act, d, el)) return;
+  if (d.act === 'ai-action-do') {
+    const b = BLOCKS[d.id];
+    const card = el.closest('.ai-action');
+    if (!b?.action || card?.classList.contains('done')) return;
+    el.disabled = true;
+    AX.runAction(b.action).then((msg) => { card?.classList.add('done'); el.textContent = '✓'; toast(msg); }).catch((e) => { el.disabled = false; toast(t(e.message), 'err'); });
+    return;
+  }
   if (d.act === 'fx-goal-edit') { FX.editFocusGoal(); return; }
   if (d.act.startsWith('fx-') && FX.focusAction(d.act, d)) return;
   switch (d.act) {
@@ -670,6 +688,7 @@ function boot() {
     if (closeSheet()) return;
     if (SUBVIEWS[S.view]) { setView(parentOf(S.view), 'right'); return; }
     if (S.element) { S.element = null; render(); return; }
+    if (S.chatApp) { if (S.view !== 'msgs') { setView('msgs', 'right'); return; } safe(plugin('App').minimizeApp?.() || plugin('App').exitApp()); return; }
     if (S.view !== A.userTabs()[0]) { setView(A.userTabs()[0], 'right'); return; }
     safe(plugin('App').exitApp());
   });

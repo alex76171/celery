@@ -4,16 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lessn account</title>
+<meta name="theme-color" content="#6d4aff">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/site.css">
 <script src="/account.js" defer></script>
 </head>
-<body class="acc-page">
-<header class="top">
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<header class="top scrolled">
   <a class="brand" href="/"><img src="/icon.svg" alt=""><b>Lessn</b></a>
-  <nav><a href="/#download">Download</a><a href="/app" class="btn small">Web app</a></nav>
+  <nav id="nav"><a href="/#features">Features</a><a href="/#download">Download</a><a href="/app" class="btn small"><svg class="i"><use href="/icons.svg#globe"/></svg>Web app</a></nav>
+  <button class="menu-btn" id="menu-btn" aria-label="Menu"><svg class="i"><use href="/icons.svg#menu"/></svg></button>
 </header>
-<main class="acc-wrap" id="acc"><p class="hint">Loading…</p></main>
+<main class="acc-page">
+  <aside class="acc-side">
+    <img src="/icon.svg" alt="" width="56" height="56" style="border-radius:17px">
+    <h1>One account for everything</h1>
+    <p>Free, private, and it makes Lessn yours on every device.</p>
+    <ul>
+      <li><svg class="i"><use href="/icons.svg#refresh-cw"/></svg><span><b>Backup & restore</b><small>New phone? Sign in and everything is back, setup skipped.</small></span></li>
+      <li><svg class="i"><use href="/icons.svg#messages-square"/></svg><span><b>Lessn Chats</b><small>Your class group, chats, voice messages and calls.</small></span></li>
+      <li><svg class="i"><use href="/icons.svg#users"/></svg><span><b>Class sharing</b><small>Homework and tests your classmates add show up for you.</small></span></li>
+      <li><svg class="i"><use href="/icons.svg#monitor-smartphone"/></svg><span><b>Phone and PC</b><small>Your devices find each other through the account.</small></span></li>
+      <li><svg class="i"><use href="/icons.svg#lock"/></svg><span><b>Encrypted</b><small>Logins and AI keys are encrypted with your password.</small></span></li>
+    </ul>
+  </aside>
+  <div id="acc"><div class="acc-card"><p class="hint center">Loading…</p></div></div>
+</main>
 <div id="toast" class="toast"></div>
 </body>
 </html>

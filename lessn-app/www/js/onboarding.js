@@ -462,6 +462,11 @@ export function viewAISettings() {
       ${dd(t('Lesson summaries'), 'ai_summary', audioOpts, S.settings.ai_summary || '', { ic: 'mic' })}
     </div>
     <div class="card"${stagger(3)}>${toggle('aiFallback', t('Backup AI'), t('If an AI fails (limit reached, no credit), ask the next linked AI automatically'))}</div>` : ''}
+    <div class="section-title">${icon('shield-check')}${esc(t('What the AI knows'))}</div>
+    <div class="card"${stagger(4)}>
+      ${toggle('aiKnowsSchedule', t('Everything in Lessn'), t('Timetable, homework, tests (also which already happened), grades, absences, calendar, notes, study plans and lesson summaries. The AI can also add homework, tests and events for you; you confirm each one.'))}
+      ${S.settings.aiKnowsSchedule !== false ? toggle('aiSeesChats', t('Also my chats'), t('Names and the last message of your recent Lessn chats, so it can help you reply. Muted chats are left out.')) : ''}
+    </div>
   </div>`;
 }
 export function aiRowMenu(anchor, provider) {

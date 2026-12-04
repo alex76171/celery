@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="chats" android:enabled="true" android:icon="@drawable/sc_chats" android:shortcutShortLabel="@string/sc_chats">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.lessn.timetable" android:targetClass="app.lessn.timetable.MainActivity">
+            <extra android:name="lessn_open" android:value="chats-app" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="ai" android:enabled="true" android:icon="@drawable/sc_ai" android:shortcutShortLabel="@string/sc_ai">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.lessn.timetable" android:targetClass="app.lessn.timetable.MainActivity">
+            <extra android:name="lessn_open" android:value="ai" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="week" android:enabled="true" android:icon="@drawable/sc_week" android:shortcutShortLabel="@string/sc_week">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.lessn.timetable" android:targetClass="app.lessn.timetable.MainActivity">
+            <extra android:name="lessn_open" android:value="week" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="homework" android:enabled="true" android:icon="@drawable/sc_homework" android:shortcutShortLabel="@string/sc_homework">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.lessn.timetable" android:targetClass="app.lessn.timetable.MainActivity">
+            <extra android:name="lessn_open" android:value="tasks" />
+        </intent>
+    </shortcut>
+</shortcuts>

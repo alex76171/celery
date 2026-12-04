@@ -11,4 +11,9 @@
     <string name="widget_hw_name">Homework</string>
     <string name="widget_hw_desc">Open homework with due dates and your next test.</string>
     <string name="widget_open_app">Open Lessn once to load your timetable.</string>
+    <string name="chats_name">Lessn Chats</string>
+    <string name="sc_chats">Messages</string>
+    <string name="sc_ai">Ask the AI</string>
+    <string name="sc_week">Timetable</string>
+    <string name="sc_homework">Homework</string>
 </resources>

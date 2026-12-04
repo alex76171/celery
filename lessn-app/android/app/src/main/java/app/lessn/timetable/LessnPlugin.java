@@ -872,6 +872,35 @@ public class LessnPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Phone-call audio: earpiece for voice calls, loudspeaker on request; back to normal when the call ends. */
+    @PluginMethod
+    public void callAudio(PluginCall call) {
+        android.media.AudioManager am = (android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        boolean speaker = Boolean.TRUE.equals(call.getBoolean("speaker", false));
+        try {
+            if (on) {
+                am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
+                if (Build.VERSION.SDK_INT >= 31) {
+                    int want = speaker ? android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER : android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                    android.media.AudioDeviceInfo pick = null;
+                    for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                        int ty = d.getType();
+                        // a headset or Bluetooth wins over the earpiece
+                        if (!speaker && (ty == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET || ty == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || ty == android.media.AudioDeviceInfo.TYPE_USB_HEADSET)) { pick = d; break; }
+                        if (ty == want && pick == null) pick = d;
+                    }
+                    if (pick != null) am.setCommunicationDevice(pick);
+                } else am.setSpeakerphoneOn(speaker);
+            } else {
+                if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+                am.setSpeakerphoneOn(false);
+                am.setMode(android.media.AudioManager.MODE_NORMAL);
+            }
+        } catch (Exception ignored) { }
+        call.resolve();
+    }
+
     /** Which chat is open in the app (its notification goes away and no new one comes while it is open). */
     @PluginMethod
     public void setActiveChat(PluginCall call) {

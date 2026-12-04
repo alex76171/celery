@@ -50,6 +50,12 @@ export function renderMd(src, { live = true } = {}) {
           <button class="icon-btn" data-act="file-save-block" data-id="${id}" aria-label="${esc(t('Save'))}">${icon('download')}</button></div>`);
         continue;
       }
+      // an action the AI wants to do in the app (add homework, a test, open GeoGebra …): a card to confirm
+      if (/^(lessn|lessn-action|action)$/i.test(info)) {
+        let act = null;
+        try { act = JSON.parse(code); } catch { /* not JSON: show as code */ }
+        if (act && act.action && window.__lessnActionCard) { BLOCKS[id] = { action: act }; out.push(window.__lessnActionCard(id, act)); continue; }
+      }
       const lang = info.toLowerCase();
       BLOCKS[id] = { lang, code };
       const runnable = live && /^(python|py|javascript|js)$/.test(lang);

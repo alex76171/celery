@@ -4,12 +4,38 @@ Lessn is an unofficial Android and Windows app for WebUntis. It shows your timet
 
 ## Install the APK (easy way)
 
-1. Copy `Lessn-5.3.1.apk` to your phone, or download it from GitHub on the phone.
+1. Copy `Lessn-5.4.0.apk` to your phone, or download it from GitHub on the phone.
 2. Tap it and allow installs from this source. If Play Protect warns, tap **More details → Install anyway**.
 3. If 1.0 is already installed, this installs over it and keeps your data.
 4. Open **Lessn**. Search for your school on the first screen, then sign in on the second.
 
 If the search can't find your school, tap **Enter the server manually** and type the server (e.g. `nessa.webuntis.com`, or paste the full URL) and the school login name (the `school=` value in that URL).
+
+## What's new in 5.4
+
+- **New look:**
+  - The "Lessn" design is now the default for everyone on "Auto": soft aurora background, Plus Jakarta Sans font, floating dock with a **+** for quick add, and a greeting card on Home.
+  - New icon for "Lessn Chats".
+- **Lessn Chats:**
+  - The messenger has its **own icon** on the home screen, plus long-press shortcuts on the Lessn icon (Messages, Ask the AI, Timetable, Homework).
+  - New **Chats / Calls / Contacts** tabs, with call history and call-back.
+  - **Sent / delivered / read** ticks.
+  - Messages written offline wait and are sent later.
+  - Long-press a chat to pin, mute, archive or mark it read.
+- **Calls:**
+  - Calls reconnect by themselves after a network switch.
+  - Earpiece / speaker button on Android.
+  - The call notification opens straight to the ringing screen.
+  - TURN support for strict networks (see the server README).
+- **AI helper knows everything:**
+  - It sees the timetable, homework, upcoming tests, tests that **already happened**, grades, absences, calendar, notes, study plans, lesson summaries, recent chats and IServ.
+  - It can **do things**: add homework, tests, events and notes, make flashcards, send a message, open GeoGebra with a graph. You confirm each one with a tap.
+- **Past tests and homework are gone** from every list and widget. The AI still knows them as past.
+- **Apps:**
+  - GeoGebra (graphs, geometry, 3D, CAS), a scientific calculator, a unit converter, the periodic table, formula sheets (maths, physics, chemistry) and flashcards with spaced repetition (AI-made, Quizlet/Anki import and export).
+  - A whiteboard, Wikipedia, a dictionary, a translator, weather and PhET experiments.
+  - Quick links to Photomath, DeepL, Duolingo, Anki, Quizlet, Khan Academy, Serlo, Teams, Classroom and more.
+- **Widgets:** new widgets (next lessons, bell countdown, weather, grade trend, flashcards due, quote of the day, recent chats, apps, coming up) and a new **large** size.
 
 ## What's new in 5.3.1
 
@@ -105,7 +131,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn in the browser
 
-`lessn-web/Lessn-Web-5.3.1.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
+`lessn-web/Lessn-Web-5.4.0.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
 - **Double-click `Lessn.html`**: runs in any browser (AI, calendar, themes…). Browsers block the WebUntis/IServ login when the file is opened directly.
 - **With the school login**: install [Node.js](https://nodejs.org), unzip, then start `start-windows.bat` (Windows) or `./start.sh` (Mac/Linux). Lessn opens at `http://localhost:8080`; phones in the same Wi-Fi can use the address shown in the window. The little server only passes requests on to your school (each browser gets its own login session) and stores nothing.
 - Not in the browser: recording, notifications while the tab is closed, Do Not Disturb, attendance check, IServ files, PC link.
@@ -113,7 +139,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn for Windows
 
-The installer is `lessn-desktop/Lessn-Setup-5.3.1.exe` (download it from GitHub on the PC).
+The installer is `lessn-desktop/Lessn-Setup-5.4.0.exe` (download it from GitHub on the PC).
 
 1. Run it. Windows SmartScreen may warn because the installer is not signed: click **More info → Run anyway**.
 2. Choose the folder and options: desktop shortcut, **Start with Windows (in the tray)** and **Allow phones in your network (firewall)** (asks for admin rights once; without it Windows asks the first time your phone connects — choose *Private networks*).

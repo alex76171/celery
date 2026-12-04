@@ -18,6 +18,8 @@ const DEFAULTS = {
   defaults: {},               // default app settings for new installs (e.g. { "theme": "material-dark", "accent": "#4f6bff" })
   limits: { uploadMb: 25, galleryPerDay: 10, messagesPerMinute: 60, groupSize: 256 },
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }], // add a TURN server for calls behind strict networks
+  // TURN with coturn (use-auth-secret): { urls: ['turn:your.host:3478', 'turns:your.host:5349?transport=tcp'], secret: 'same as static-auth-secret' }
+  turn: null,
 };
 
 const FILE = () => path.join(P.config, 'config.json');

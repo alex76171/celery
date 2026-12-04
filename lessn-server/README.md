@@ -146,10 +146,32 @@ How it's protected:
 - **Files:** messenger files can only be opened by members of the chat. Only authors can change or delete their class entries and messages; group admins can delete messages in their group.
 - **Calls:** audio and video go directly between the devices (WebRTC). The server only relays the connection setup. For very strict networks, add a TURN server under Settings → `iceServers`.
 
+## Calls on strict networks (TURN)
+
+Calls go directly between the phones. On some mobile networks and school Wi-Fis that's blocked; then a TURN server relays the audio and video. With [coturn](https://github.com/coturn/coturn):
+
+```
+sudo apt install coturn
+# /etc/turnserver.conf
+listening-port=3478
+fingerprint
+use-auth-secret
+static-auth-secret=CHOOSE-A-LONG-SECRET
+realm=lessn
+```
+
+Then `sudo systemctl enable --now coturn` and in the admin panel → Settings → JSON set:
+
+```
+"turn": { "urls": ["turn:YOUR-PUBLIC-HOST:3478?transport=udp", "turn:YOUR-PUBLIC-HOST:3478?transport=tcp"], "secret": "CHOOSE-A-LONG-SECRET" }
+```
+
+Every user gets their own TURN login for a day automatically. With Tailscale Funnel, TCP can probably be forwarded too (check `tailscale funnel --help` for your version): `sudo tailscale funnel --bg --tcp 10000 tcp://localhost:3478` and use `turn:debian.tailc38929.ts.net:10000?transport=tcp`.
+
 ## Test
 
 ```
 node server/test.js
 ```
 
-This runs the whole server once in a temporary folder: accounts, sync, classes, messenger, calls, the phone ↔ PC device link, gallery, updates and the admin panel.
+This runs the whole server once in a temporary folder: accounts, sync, classes, messenger (long chats, delivered ticks, call history), calls, the phone ↔ PC device link, gallery, updates and the admin panel.

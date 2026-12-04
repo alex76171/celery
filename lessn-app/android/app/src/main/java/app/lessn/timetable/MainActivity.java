@@ -32,6 +32,10 @@ public class MainActivity extends BridgeActivity {
     private void keepTarget(Intent intent) {
         if (intent == null) return;
         String target = intent.getStringExtra("lessn_open");
+        // the separate "Lessn Chats" icon on the home screen opens the messenger on its own; the normal icon opens Lessn
+        if (target == null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.getComponent() != null) {
+            target = intent.getComponent().getClassName().endsWith("ChatsLauncher") ? "chats-app" : "main-app";
+        }
         int nid = intent.getIntExtra("nid", 0);
         if (nid != 0) androidx.core.app.NotificationManagerCompat.from(this).cancel(nid);
         if (intent.getLongExtra("arm_end", 0) > 0) { pendingArm = new Intent(intent); intent.removeExtra("arm_end"); }

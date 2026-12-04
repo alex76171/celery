@@ -117,6 +117,12 @@ db.exec(`
     by_id INTEGER, kind TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0
   );
 `);
+// columns newer versions added (existing databases get them without losing anything)
+const addCol = (table, col, def) => {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`); L.info('db', `added ${table}.${col}`); }
+};
+addCol('members', 'archived', 'INTEGER NOT NULL DEFAULT 0');
+addCol('members', 'last_delivered', 'INTEGER NOT NULL DEFAULT 0');
 L.ok('db', `database ready: ${path.relative(P.root, path.join(P.db, 'lessn.db'))}`);
 
 /** Runs fn inside one transaction. */

@@ -30,6 +30,16 @@ export const EVENT_TYPES = {
 };
 const examTypes = new Set(['exam', 'test', 'presentation']);
 
+/** Adds an event from code (the AI helper, quick add). Tests are shared with the class like from the form. */
+export function addEvent(o) {
+  const ev = { id: `e${Date.now()}${Math.floor(Math.random() * 99)}`, type: o.type || 'event', title: o.title || '', subject: o.subject || '', date: o.date, start: o.start || '', end: o.end || '',
+    remind: o.remind ?? (examTypes.has(o.type) ? '1440' : '60'), repeat: 'none', notes: o.notes || '', t: Date.now() };
+  setEvents([...myEvents(), ev]);
+  ctxCache.t = 0;
+  reschedule();
+  if (examTypes.has(ev.type)) afterAddEvent(ev.id, o.share);
+  return ev;
+}
 /** Own events that occur on a date (weekly / yearly repeats included). */
 function eventsOn(u) {
   const d = fromUntisDate(u);
@@ -408,6 +418,9 @@ export async function handleLaunch() {
   else if (target === 'today') setView('today');
   else if (['tasks', 'exams', 'week', 'msgs', 'ai'].includes(target)) setView(target, 'left');
   else if (target.startsWith('chat:')) import('./messenger.js').then((m) => m.openChat(target.slice(5)));
+  else if (target.startsWith('call:')) import('./messenger.js').then((m) => m.openChat(target.slice(5), { ringing: true }));
+  else if (target === 'main-app') import('./chatapp.js').then((m) => m.exitChatApp());
+  else if (target === 'chats-app') import('./chatapp.js').then((m) => m.enterChatApp()).catch(() => setView('msgs', 'left'));
   else if (target === 'chat-settings') import('./features.js').then((m) => m.openNotifSettings());
   else if (target === 'rec-perm') { setView('today'); toast(t('Allow the microphone, then tap Yes to record')); }
   else if (target.startsWith('checkin:')) { setView('today'); setTimeout(() => openStudyHelp(target.slice(8)), 400); }

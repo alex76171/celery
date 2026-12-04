@@ -21,8 +21,17 @@ export const WIDGETS = {
   note: { name: 'Quick note', icon: 'sticky-note', sizes: ['s', 'w'] },
   ai: { name: 'Ask the AI', icon: 'sparkles', sizes: ['s', 'w'] },
   focus: { name: 'Focus timer', icon: 'timer', sizes: ['s'] },
+  next: { name: 'Next lessons', icon: 'list-ordered', sizes: ['w', 'l'] },
+  bell: { name: 'Bell countdown', icon: 'bell-ring', sizes: ['s'] },
+  weather: { name: 'Weather', icon: 'cloud-sun', sizes: ['s', 'w'] },
+  trend: { name: 'Grade trend', icon: 'trending-up', sizes: ['w'] },
+  cards: { name: 'Flashcards', icon: 'layers', sizes: ['s'] },
+  quote: { name: 'Quote of the day', icon: 'quote', sizes: ['w'] },
+  chats: { name: 'Recent chats', icon: 'messages-square', sizes: ['w'] },
+  apps: { name: 'Apps', icon: 'layout-grid', sizes: ['w', 'l'] },
+  events: { name: 'Coming up', icon: 'calendar-heart', sizes: ['w', 'l'] },
 };
-const DEFAULT = [{ id: 'day', size: 's' }, { id: 'hw', size: 's' }, { id: 'exam', size: 's' }, { id: 'holiday', size: 's' }, { id: 'tomorrow', size: 'w' }];
+const DEFAULT = [{ id: 'next', size: 'w' }, { id: 'day', size: 's' }, { id: 'weather', size: 's' }, { id: 'hw', size: 's' }, { id: 'exam', size: 's' }, { id: 'apps', size: 'w' }, { id: 'tomorrow', size: 'w' }];
 export function myWidgets() {
   const saved = Array.isArray(S.settings.widgets) ? S.settings.widgets : DEFAULT;
   return saved.filter((w) => WIDGETS[w.id]).map((w) => ({ id: w.id, size: WIDGETS[w.id].sizes.includes(w.size) ? w.size : WIDGETS[w.id].sizes[0] }));
@@ -146,6 +155,84 @@ const RENDER = {
   },
 };
 
+const QUOTES = [
+  ['Der beste Weg, die Zukunft vorauszusagen, ist, sie zu gestalten.', 'Willy Brandt'], ['Bildung ist das, was übrig bleibt, wenn man vergessen hat, was man gelernt hat.', 'Albert Einstein'],
+  ['Es ist nicht genug zu wissen, man muss auch anwenden.', 'Goethe'], ['Wer immer tut, was er schon kann, bleibt immer das, was er schon ist.', 'Henry Ford'],
+  ['Fehler sind die Portale der Entdeckung.', 'James Joyce'], ['Kleine Schritte sind besser als keine Schritte.', ''], ['Übung macht den Meister.', ''],
+  ['The expert in anything was once a beginner.', 'Helen Hayes'], ['It always seems impossible until it\'s done.', 'Nelson Mandela'], ['Success is the sum of small efforts, repeated day in and day out.', 'Robert Collier'],
+  ['Learning never exhausts the mind.', 'Leonardo da Vinci'], ['Don\'t watch the clock; do what it does. Keep going.', 'Sam Levenson'], ['Genie ist 1 % Inspiration und 99 % Transpiration.', 'Thomas Edison'],
+  ['Man lernt nicht für die Schule, sondern für das Leben.', 'Seneca'],
+];
+Object.assign(RENDER, {
+  next(w) {
+    const n = nowMin();
+    let d = today(); let list = null; let label = t('Today');
+    for (let i = 0; i < 7; i++, d = addDays(today(), i)) {
+      const l = lessonsOn(d); if (!l) break;
+      const left = l.filter((x) => x.code !== 'cancelled' && (i > 0 || x.end > n));
+      if (left.length) { list = left; label = i === 0 ? t('Today') : relDay(d); break; }
+    }
+    const max = w.size === 'l' ? 7 : 3;
+    if (!list) return tile(w, 'data-act="nav" data-view="week"', `${head('list-ordered', t('Next lessons'))}<small>${esc(t('No lessons coming up'))}</small>`);
+    return tile(w, 'data-act="nav" data-view="week"', `${head('list-ordered', `${t('Next lessons')} · ${label}`)}
+      <span class="wg-lessons">${list.slice(0, max).map((l) => { const on = label === t('Today') && l.start <= n && l.end > n; return `<span class="${on ? 'on' : ''}" style="--c:${colorFor(subjKey(l))}"><em>${fmtTime(l.start)}</em><b>${esc(subjName(l))}</b><small>${esc((l.rooms || []).map((r) => r.name).join(', '))}</small>${on ? `<i style="--p:${Math.round(((n - l.start) / (l.end - l.start)) * 100)}%"></i>` : ''}</span>`; }).join('')}${list.length > max ? `<small class="more">${esc(t('+{n} more', { n: list.length - max }))}</small>` : ''}</span>`);
+  },
+  bell(w) {
+    const n = nowMin();
+    const list = (lessonsOn(today()) || []).filter((l) => l.code !== 'cancelled');
+    const cur = list.find((l) => l.start <= n && l.end > n);
+    const nx = list.find((l) => l.start > n);
+    if (cur) return tile(w, 'data-act="nav" data-view="week"', `${head('bell-ring', t('Bell in'))}<b class="wg-big">${cur.end - n}<small class="unit">min</small></b><small>${esc(subjName(cur))}</small>`, `--c:${colorFor(subjKey(cur))}`);
+    if (nx) return tile(w, 'data-act="nav" data-view="week"', `${head('bell-ring', t('Starts in'))}<b class="wg-big">${nx.start - n}<small class="unit">min</small></b><small>${esc(subjName(nx))}</small>`, `--c:${colorFor(subjKey(nx))}`);
+    return tile(w, 'data-act="nav" data-view="week"', `${head('bell-ring', t('School'))}<b class="wg-big">✓</b><small>${esc(t('No more lessons today'))}</small>`);
+  },
+  weather(w) {
+    const wx = (() => { try { return JSON.parse(localStorage.getItem('lessn:wx') || 'null'); } catch { return null; } })();
+    if (!wx || Date.now() - wx.t > 30 * 60000) import('./apps.js').then((m) => m.getWeather().then(() => import('./app.js').then((a) => { if (S.view === 'today') a.render(); }))).catch(() => {});
+    if (!wx) return tile(w, 'data-act="app-open" data-id="weather"', `${head('cloud-sun', t('Weather'))}<small>${esc(t('Loading…'))}</small>`);
+    const code = wx.cur.weather_code;
+    const ic = code === 0 ? 'sun' : code <= 2 ? 'cloud-sun' : code === 3 ? 'cloud' : code <= 48 ? 'cloud-fog' : code <= 67 ? 'cloud-rain' : code <= 77 ? 'cloud-snow' : code <= 82 ? 'cloud-rain' : 'cloud-lightning';
+    const rain = wx.daily?.precipitation_probability_max?.[0];
+    return tile(w, 'data-act="app-open" data-id="weather"', `${head(ic, t('Weather'))}<span class="wg-row"><b class="wg-big">${Math.round(wx.cur.temperature_2m)}°</b><span class="wg-col"><b class="wg-wx">${icon(ic)}</b><small>${Math.round(wx.daily.temperature_2m_min[0])}° / ${Math.round(wx.daily.temperature_2m_max[0])}°${rain ? ` · ☂ ${rain}%` : ''}</small></span></span>`, `--c:${code <= 2 ? '#f59e0b' : '#0ea5e9'}`);
+  },
+  trend(w) {
+    const list = [...(S.grades || []), ...store.manualGrades()].filter((g) => Number.isFinite(g.value)).sort((a, b) => (a.date || 0) - (b.date || 0)).slice(-12);
+    if (list.length < 2) return tile(w, 'data-act="nav" data-view="grades"', `${head('trending-up', t('Grade trend'))}<small>${esc(t('At least two grades are needed'))}</small>`);
+    const vals = list.map((g) => g.value); const mn = Math.min(...vals); const mx = Math.max(...vals); const span = mx - mn || 1;
+    const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * 100},${8 + ((v - mn) / span) * 44}`).join(' ');
+    const a = gradeAvg();
+    return tile(w, 'data-act="nav" data-view="grades"', `${head('trending-up', `${t('Grade trend')} · Ø ${a?.toFixed(2) ?? '–'}`)}<svg class="wg-spark" viewBox="0 0 100 60" preserveAspectRatio="none"><polyline points="${pts}" fill="none"/>${vals.map((v, i) => `<circle cx="${(i / (vals.length - 1)) * 100}" cy="${8 + ((v - mn) / span) * 44}" r="1.8"/>`).join('')}</svg><small>${esc(t('Last {n} grades (lower line = better in 1–6)', { n: vals.length }))}</small>`);
+  },
+  cards(w) {
+    let due = 0; let decks = 0;
+    try { const d = JSON.parse(localStorage.getItem('lessn:decks') || '[]'); decks = d.length; due = d.reduce((n, x) => n + x.cards.filter((c) => !c.due || c.due <= Date.now()).length, 0); } catch { /* none */ }
+    return tile(w, 'data-act="app-open" data-id="flashcards"', `${head('layers', t('Flashcards'))}<b class="wg-big">${due}</b><small>${esc(decks ? t('cards to review') : t('Make your first deck'))}</small>`, '--c:#f76b15');
+  },
+  quote(w) {
+    const q = QUOTES[Math.floor(Date.now() / 864e5) % QUOTES.length];
+    return tile(w, '', `${head('quote', t('Quote of the day'))}<span class="wg-quote">“${esc(q[0])}”</span>${q[1] ? `<small>— ${esc(q[1])}</small>` : ''}`, '--c:#a46bff');
+  },
+  chats(w) {
+    const convs = (window.__lessnMessenger?.convs || []).filter((c) => !c.me?.archived).slice(0, 5);
+    if (!convs.length) return tile(w, 'data-act="nav" data-view="msgs"', `${head('messages-square', t('Recent chats'))}<small>${esc(t('No chats yet'))}</small>`, '--c:#22c55e');
+    return `<div class="wg wg-chats ${w.size}" style="--c:#22c55e">${head('messages-square', t('Recent chats'))}<span class="wg-people">${convs.map((c) => `<button data-act="lm-open" data-id="${esc(c.id)}"><span class="lm-av" style="--c:${esc(c.color || colorFor(c.name))}">${esc((c.name || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase())}</span>${c.unread ? `<em>${c.unread}</em>` : ''}<small>${esc(c.name.split(' ')[0])}</small></button>`).join('')}</span></div>`;
+  },
+  apps(w) {
+    const ids = w.size === 'l' ? ['geogebra', 'calculator', 'periodic', 'flashcards', 'formulas', 'converter', 'whiteboard', 'translator'] : ['geogebra', 'calculator', 'flashcards', 'periodic'];
+    const A = window.__lessnApps || {};
+    return `<div class="wg wg-apps ${w.size}">${head('layout-grid', t('Apps'))}<span class="wg-appgrid">${ids.filter((id) => A[id]).map((id) => `<button data-act="app-open" data-id="${id}" style="--c:${A[id].color}"><span>${icon(A[id].icon)}</span><small>${esc(t(A[id].name))}</small></button>`).join('')}</span></div>`;
+  },
+  events(w) {
+    const u = toUntisDate(new Date());
+    let ev = [];
+    try { ev = JSON.parse(localStorage.getItem('lessn:events') || '[]').filter((e) => e.date >= u).sort((a, b) => a.date - b.date || String(a.start).localeCompare(String(b.start))); } catch { /* none */ }
+    const ex = examsUpcoming().map((e) => ({ title: `${subjLabel(e.subject) || ''} ${e.name || t('Test')}`.trim(), date: e.date, exam: true }));
+    const all = [...ev.map((e) => ({ title: e.title, date: e.date, start: e.start })), ...ex].sort((a, b) => a.date - b.date).filter((x, i, arr) => arr.findIndex((y) => y.title === x.title && y.date === x.date) === i);
+    const max = w.size === 'l' ? 6 : 3;
+    return tile(w, 'data-act="nav" data-view="calendar"', `${head('calendar-heart', t('Coming up'))}${all.length ? `<span class="wg-events">${all.slice(0, max).map((x) => { const d = fromUntisDate(x.date); return `<span class="${x.exam ? 'exam' : ''}"><em><b>${d.getDate()}</b>${esc(fmt(d, { month: 'short' }))}</em><span>${esc(x.title)}<small>${esc(relDay(d))}${x.start ? ` · ${esc(x.start)}` : ''}</small></span></span>`; }).join('')}</span>` : `<small>${esc(t('Nothing planned yet'))}</small>`}`, '--c:#ec4899');
+  },
+});
+
 /** The widget grid for Home. */
 export function widgetsBlock() {
   const list = myWidgets();
@@ -161,8 +248,8 @@ function editorHtml() {
   return `<h2 class="sheet-title">${icon('layout-grid')}${esc(t('Widgets'))}</h2>
     <p class="hint">${esc(t('Pick what Home shows. Wide widgets take the whole row.'))}</p>
     <div class="card">${list.length ? list.map((w, i) => `<div class="row wg-edit-row"><span class="row-ic tint" style="--c:var(--accent)">${icon(WIDGETS[w.id].icon)}</span>
-      <span class="row-text"><b>${esc(t(WIDGETS[w.id].name))}</b><small>${esc(w.size === 'w' ? t('Wide') : t('Small'))}</small></span>
-      ${WIDGETS[w.id].sizes.length > 1 ? `<button class="icon-btn" data-act="wg-size" data-i="${i}" aria-label="${esc(t('Size'))}">${icon(w.size === 'w' ? 'minimize-2' : 'maximize-2')}</button>` : ''}
+      <span class="row-text"><b>${esc(t(WIDGETS[w.id].name))}</b><small>${esc(w.size === 'l' ? t('Large') : w.size === 'w' ? t('Wide') : t('Small'))}</small></span>
+      ${WIDGETS[w.id].sizes.length > 1 ? `<button class="icon-btn" data-act="wg-size" data-i="${i}" aria-label="${esc(t('Size'))}">${icon(w.size === 's' ? 'maximize-2' : 'minimize-2')}</button>` : ''}
       <button class="icon-btn" data-act="wg-move" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="${esc(t('Up'))}">${icon('chevron-up')}</button>
       <button class="icon-btn" data-act="wg-move" data-i="${i}" data-d="1" ${i < list.length - 1 ? '' : 'disabled'} aria-label="${esc(t('Down'))}">${icon('chevron-down')}</button>
       <button class="icon-btn" data-act="wg-del" data-i="${i}" aria-label="${esc(t('Remove'))}">${icon('x')}</button></div>`).join('') : `<div class="row"><small>${esc(t('No widgets yet'))}</small></div>`}</div>
@@ -185,7 +272,7 @@ export function widgetAction(act, d) {
     'wg-edit': openWidgetEditor,
     'wg-add': () => saveWidgets([...list, { id: d.id, size: WIDGETS[d.id].sizes[0] }]),
     'wg-del': () => saveWidgets(list.filter((_, j) => j !== i)),
-    'wg-size': () => saveWidgets(list.map((w, j) => (j === i ? { ...w, size: w.size === 'w' ? 's' : 'w' } : w))),
+    'wg-size': () => saveWidgets(list.map((w, j) => { if (j !== i) return w; const sz = WIDGETS[w.id].sizes; return { ...w, size: sz[(sz.indexOf(w.size) + 1) % sz.length] }; })),
     'wg-move': () => { const j = i + Number(d.d); if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; saveWidgets(list); },
     'wg-note': async () => { const v = await uiPrompt(t('Quick note'), localStorage.getItem('lessn:wgNote') || '', { multiline: true }); if (v == null) return; localStorage.setItem('lessn:wgNote', v.trim()); import('./app.js').then((m) => m.render()); },
     'wg-pin': async () => { const r = await native.pinWidget?.(d.k).catch(() => null); if (!r?.ok) toast(t('Long-press an empty spot on your home screen → Widgets → Lessn')); else closeSheet(true); },

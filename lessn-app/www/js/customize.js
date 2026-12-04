@@ -9,6 +9,7 @@ import { api, has, whyNot, signedIn, openAccount } from './srv.js';
 
 // ------------------------------------------------------------ the layout model
 export const HOME_BLOCKS = [
+  ['hero', 'Greeting & overview', 'sparkles'],
   ['holiday', 'Holidays banner', 'sun'], ['cancelled', 'Cancelled lessons', 'ban'], ['now', 'Now / next lesson', 'clock'],
   ['widgets', 'Widgets', 'layout-grid'],
   ['focus', 'Focus timer', 'timer'], ['checkin', 'Study check-in', 'lightbulb'], ['record', 'Record next lesson', 'mic'],
@@ -18,7 +19,7 @@ export const HOME_BLOCKS = [
 ];
 const HOME_DEFAULT_OFF = new Set(['class']);
 // blocks a new version adds that should show up for everyone (also with a custom Home layout)
-const NEW_ON = new Set(['widgets']);
+const NEW_ON = new Set(['widgets', 'hero']);
 export const MENU_TILES = ['calendar', 'iserv', 'ai', 'grades', 'attendance', 'recorder', 'msgs', 'account', 'class', 'customize', 'browse', 'holidays', 'directions', 'focus', 'notif-settings', 'pc', 'links', 'gallery'];
 const lay = () => S.settings.layout || {};
 function saveLayout(part, v) {
