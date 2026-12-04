@@ -1,7 +1,7 @@
 {
   "name": "lessn-desktop",
   "productName": "Lessn",
-  "version": "5.4.0",
+  "version": "5.4.1",
   "description": "Lessn for Windows: timetable, IServ, AI helper and phone link",
   "main": "main.js",
   "author": "Lessn",

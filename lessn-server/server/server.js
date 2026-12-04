@@ -23,7 +23,7 @@ const os = require('node:os');
 const U = require('./lib/util');
 const { P, L, HttpError, send, sendFile, cmpVersion } = U;
 
-const VERSION = '5.4.0';
+const VERSION = '5.4.1';
 const PORT = Number(process.env.PORT || 8788);
 
 // ------------------------------------------------------------ 1. folders
