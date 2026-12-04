@@ -4,6 +4,8 @@
 import { S, t, esc, icon, toast, openSheet, closeSheet, rerenderSheet, uiConfirm, uiPrompt, emptyState, skeleton, fmt, colorFor, $, openMenu } from './core.js';
 import { render, setView } from './app.js';
 import { api, signedIn, has, whyNot, account, fileUrl, onLive, startLive, openAccount, serverUrl } from './srv.js';
+import { native, hasNative } from './native.js';
+import { VERSION } from './core.js';
 
 const M = { convs: null, cur: null, msgs: {}, reads: {}, typing: {}, me: null, reply: null, edit: null, q: '', loading: false, more: {}, live: false, ice: null };
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉'];
@@ -63,11 +65,16 @@ function onEvent(ev) {
       upsertMsg(ev.message);
       const c = conv(ev.message.conv);
       const mine = ev.message.from?.id === myId();
-      if (!c) { loadConvs(); return; }
+      if (!c) {
+        // a new chat: load the list, then notify like for any other message
+        M.loading = false;
+        loadConvs().then(() => { const c2 = conv(ev.message.conv); if (c2 && !mine && !ev.muted && ev.message.kind !== 'system') { c2.unread = Math.max(c2.unread || 0, 1); notifyIncoming(c2, ev.message); } });
+        return;
+      }
       if (!mine) {
         if (M.cur === c.id && document.querySelector('.lm-room') && !atBottom()) { M.newBelow = (M.newBelow || 0) + 1; }
         if ((S.view === 'msg-room' || document.querySelector('.lm-split .lm-room')) && M.cur === c.id && !document.hidden) markRead(c.id);
-        else { c.unread = (c.unread || 0) + 1; if (!c.me?.muted && ev.message.kind !== 'system') toast(`${ev.message.from?.name || c.name}: ${preview(ev.message)}`.slice(0, 90)); }
+        else { c.unread = (c.unread || 0) + 1; if (!c.me?.muted && !ev.muted && ev.message.kind !== 'system') notifyIncoming(c, ev.message); }
         delete M.typing[c.id];
       }
       M.convs.sort((a, b) => (b.me?.pinned - a.me?.pinned) || (b.updated - a.updated));
@@ -75,6 +82,7 @@ function onEvent(ev) {
       break;
     }
     case 'msg-update': upsertMsg(ev.message); paint(ev.message.conv); break;
+    case 'read-self': { const c = conv(ev.conv); if (c) { c.unread = 0; paintList(); } break; }
     case 'read': { (M.reads[ev.conv] ||= {})[ev.user] = ev.upto; if (M.cur === ev.conv) paintMsgs(); break; }
     case 'typing': {
       M.typing[ev.conv] = { name: ev.name, until: Date.now() + 4000 };
@@ -657,7 +665,8 @@ function designSheet() {
   openSheet(() => `<h2 class="sheet-title">${icon('palette')}${esc(t('Chat design'))}</h2>
     <div class="lm-preview" ${designAttrs()}><div class="lm-pv-wall"><div class="msg them first"><div class="bubble"><span class="txt">${esc(t('Hey! Did you do the homework?'))}</span><small>08:40</small></div></div><div class="msg me first"><div class="bubble"><span class="txt">${esc(t('Yes, page 42 📐'))}</span><small>08:41<i class="ticks read">${icon('check', 'mini')}${icon('check', 'mini')}</i></small></div></div></div></div>
     ${seg('msgTheme', t('Colors'))}${seg('msgWallpaper', t('Wallpaper'))}${seg('msgBubble', t('Bubbles'))}${seg('msgFont', t('Text size'))}
-    <div class="card"><button class="row toggle-row" data-act="lm-enter"><span class="row-text"><b>${esc(t('Enter sends the message'))}</b><small>${esc(t('On a keyboard; Shift+Enter makes a new line'))}</small></span><span class="switch ${s.msgEnter !== false ? 'on' : ''}"><i></i></span></button></div>`, { full: true });
+    <div class="card"><button class="row toggle-row" data-act="lm-enter"><span class="row-text"><b>${esc(t('Enter sends the message'))}</b><small>${esc(t('On a keyboard; Shift+Enter makes a new line'))}</small></span><span class="switch ${s.msgEnter !== false ? 'on' : ''}"><i></i></span></button>
+      <button class="row" data-act="notif-settings"><span class="row-ic">${icon('bell')}</span><span class="row-text"><b>${esc(t('Notifications'))}</b><small>${esc(t('Message notifications, banner and sound'))}</small></span>${icon('chevron-right', 'row-chev')}</button></div>`, { full: true });
 }
 function setDesign(k, v) {
   S.settings[k] = v;
@@ -1023,10 +1032,95 @@ function ring(ev) {
 }
 function stopRing() { stopTone(); clearTimeout(C.ringTimer); C.ringing = null; const r = document.getElementById('ring-root'); if (r) { r.classList.add('out'); setTimeout(() => r.remove(), 250); } }
 
+// ------------------------------------------------------------ notifications
+// Android: a small service in the app (ChatService) shows them, also with Lessn closed; here only the session goes there.
+// PC: Windows notifications while Lessn runs in the tray. Browser: system notifications when allowed.
+// Inside the app: a banner at the top (like WhatsApp) when a message comes in another chat.
+const androidApp = () => hasNative() && !window.Capacitor?.isDesktop;
+export function configureChatNotifications() {
+  if (!androidApp()) return;
+  const a = account();
+  const on = !!(signedIn() && has('messenger') && S.settings.msgNotify !== false);
+  // Android 13+: ask once for the notification permission
+  if (on && !localStorage.getItem('lessn:chatPerm')) { localStorage.setItem('lessn:chatPerm', '1'); native.request?.(['notifications']).catch?.(() => {}); }
+  native.setChatConfig({
+    enabled: on, instant: S.settings.msgInstant !== false, session: on ? a?.session : null, server: serverUrl(), me: a?.me?.id ?? -1, version: VERSION,
+    labels: {
+      chMessages: t('Messages'), chCalls: t('Calls'), chLive: t('Chat connection (can be hidden)'), you: t('You'), reply: t('Reply'), message: t('Message'),
+      markRead: t('Mark as read'), photo: t('Photo'), video: t('Video'), voice: t('Voice message'), missedCall: t('Missed call'), deleted: t('Message deleted'),
+      call: t('Lessn call'), videoCall: t('Lessn video call'), answer: t('Answer'), notSent: t('Not sent. Open Lessn to try again.'),
+      liveTitle: t('Lessn chats are connected'), liveText: t('So messages arrive at once. Tap to hide this notice.'),
+    },
+  });
+}
+let activeSent;
+/** Tells Android which chat is open (no notification for it, and its notification goes away). */
+export function trackActiveChat() {
+  if (!androidApp()) return;
+  const open = S.view === 'msg-room' || (S.view === 'msgs' && document.querySelector('.lm-split .lm-room')) ? M.cur : null;
+  if (open === activeSent) return;
+  activeSent = open;
+  native.setActiveChat(open);
+}
+function notifyIncoming(c, m) {
+  if (S.settings.msgNotify === false) return;
+  const viewing = !document.hidden && M.cur === c.id && document.querySelector('.lm-room');
+  if (viewing) return;
+  const who = c.kind === 'dm' ? m.from?.name || c.name : `${m.from?.name || ''} @ ${c.name}`;
+  const text = preview(m).slice(0, 160);
+  if (document.hidden) {
+    if (window.Capacitor?.isDesktop) native.notify?.({ title: who, body: text, target: `chat:${c.id}` })?.catch?.(() => {});
+    else if (!hasNative() && 'Notification' in window && Notification.permission === 'granted') {
+      try { const n = new Notification(who, { body: text, icon: 'icon.png', tag: `lessn-${c.id}` }); n.onclick = () => { window.focus(); openChat(c.id); n.close(); }; } catch { /* not allowed */ }
+    }
+    return; // Android: the app's notification service shows it
+  }
+  if (S.settings.msgBanner !== false) banner(c, m, who, text);
+  if (S.settings.msgSound !== false) pop();
+}
+let bannerTimer;
+function banner(c, m, who, text) {
+  let el = document.getElementById('lm-banner');
+  if (!el) {
+    el = document.createElement('button');
+    el.id = 'lm-banner'; el.className = 'lm-banner';
+    document.body.appendChild(el);
+    let y0 = null;
+    el.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchmove', (e) => { if (y0 == null) return; const dy = Math.min(0, e.touches[0].clientY - y0); el.style.transform = `translateY(${dy}px)`; }, { passive: true });
+    el.addEventListener('touchend', (e) => { const dy = (e.changedTouches[0]?.clientY ?? 0) - (y0 ?? 0); el.style.transform = ''; y0 = null; if (dy < -30) hideBanner(); });
+  }
+  el.dataset.act = 'lm-banner'; el.dataset.id = c.id;
+  el.innerHTML = `${avatar(c.kind === 'dm' ? m.from?.name : c.name, c.kind === 'dm' ? m.from?.color : c.color, false, '')}<span><b>${esc(who)}</b><small>${esc(text)}</small></span><em>${esc(t('now'))}</em>`;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(hideBanner, 4500);
+}
+function hideBanner() { const el = document.getElementById('lm-banner'); if (el) el.classList.remove('show'); }
+/** A soft "pop" for a new message (made in the browser, no sound file). */
+function pop() {
+  try {
+    const ctx = Tone.ctx || (Tone.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    ctx.resume?.();
+    const g = ctx.createGain(); g.connect(ctx.destination);
+    const o = ctx.createOscillator(); o.type = 'sine'; o.connect(g);
+    const t0 = ctx.currentTime;
+    o.frequency.setValueAtTime(660, t0); o.frequency.exponentialRampToValueAtTime(990, t0 + 0.09);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.08, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+    o.start(t0); o.stop(t0 + 0.25);
+  } catch { /* no audio */ }
+}
+/** Opens a chat from a notification. */
+export async function openChat(id) {
+  if (!M.convs) { M.loading = false; await loadConvs(); }
+  if (conv(id)) openConv(id); else setView('msgs', 'left');
+}
+
 // ------------------------------------------------------------ clicks
 export function msgAction(act, d, el) {
   const X = {
-    'lm-open': () => openConv(d.id), 'lm-new': () => newChat(false), 'lm-new-group': () => newChat(true),
+    'lm-open': () => openConv(d.id),
+    'lm-banner': () => { hideBanner(); openConv(d.id); }, 'lm-new': () => newChat(false), 'lm-new-group': () => newChat(true),
     'lm-class': async () => { closeSheet(true); if (!M.convs) await loadConvs(); const c = M.convs?.find((x) => x.kind === 'class'); if (c) openConv(c.id); else toast(t('No class chat yet'), 'err'); },
     'lm-dm': async () => { closeSheet(true); try { const j = await api('/api/convs', { method: 'POST', body: { kind: 'dm', with: d.u } }); if (!conv(j.conv.id)) M.convs = [j.conv, ...(M.convs || [])]; openConv(j.conv.id); } catch (e) { toast(t(e.message), 'err'); } },
     'lm-pickuser': () => { if (NU.pick.has(d.u)) NU.pick.delete(d.u); else NU.pick.add(d.u); el.querySelector('.lm-check')?.classList.toggle('on', NU.pick.has(d.u)); },

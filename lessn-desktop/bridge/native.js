@@ -28,10 +28,19 @@ function createNative(ctx) {
   const safePath = (p) => { if (!p || !allowed(p)) throw new Error('Invalid path'); return path.resolve(p); };
   const timers = new Map();
 
-  const notify = (title, body) => {
+  const shown = [];
+  /** A Windows notification; a click brings Lessn to the front and can open a screen (e.g. a chat). */
+  const notify = (title, body, target) => {
     if (!Notification.isSupported()) return;
     const n = new Notification({ title, body: body || '', icon: paths.icon, silent: false });
-    n.on('click', () => { const w = getWindow(); w?.show(); w?.focus(); });
+    n.on('click', () => {
+      const w = getWindow();
+      if (!w) return;
+      if (w.isMinimized()) w.restore();
+      w.show(); w.focus();
+      if (target) w.webContents.executeJavaScript(`window.__lessnOpen && window.__lessnOpen(${JSON.stringify(String(target))})`).catch(() => {});
+    });
+    shown.push(n); if (shown.length > 20) shown.shift(); // keep a reference, or the click is lost
     n.show();
   };
 
@@ -189,7 +198,7 @@ function createNative(ctx) {
       w.webContents.session.on('will-download', (_e, item) => { item.setSavePath(path.join(app.getPath('downloads'), safeName(item.getFilename()))); item.once('done', () => notify(item.getFilename(), 'Saved to Downloads')); });
       w.loadURL(url);
     },
-    notify: ({ title, body }) => notify(title, body),
+    notify: ({ title, body, target }) => notify(title, body, target),
     /** OAuth sign-in: waits for the browser to come back to http://localhost:<port>/... and returns that path. */
     oauthListen: ({ port = 3000, timeout = 300000 } = {}) => new Promise((resolve, reject) => {
       const http = require('node:http');

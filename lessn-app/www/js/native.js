@@ -50,6 +50,8 @@ export const native = {
   oauthListen: (opts) => call('oauthListen', opts),
   takeLaunch: () => call('takeLaunch').catch(() => ({})),
   setWidgetData: (json) => call('setWidgetData', { json }).catch(() => null),
+  setChatConfig: (opts) => call('setChatConfig', opts).catch(() => null),
+  setActiveChat: (conv) => call('setActiveChat', { conv }).catch(() => null),
   pinWidget: (kind) => call('pinWidget', { kind }),
   takeRecordings: () => call('takeRecordings').catch(() => ({ items: [] })),
   takeCheckins: () => call('takeCheckins').catch(() => ({ log: {} })),

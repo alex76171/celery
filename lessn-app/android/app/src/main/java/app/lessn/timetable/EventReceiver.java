@@ -45,6 +45,7 @@ public class EventReceiver extends BroadcastReceiver {
         }
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             Scheduler.scheduleNext(ctx);
+            if (Chat.instant(ctx)) ChatService.start(ctx);
             return;
         }
         if (!Scheduler.ACTION_FIRE.equals(action)) return;

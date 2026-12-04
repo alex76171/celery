@@ -18,7 +18,9 @@ function push(accountId, ev) {
   const data = `data: ${JSON.stringify(ev)}\n\n`;
   for (const res of set) { try { res.write(data); } catch { /* closed */ } }
 }
-const online = (id) => streams.has(id);
+// the phone's background connection (for notifications) does not count as "online"
+const foreground = (id) => [...(streams.get(id) || [])].some((r) => !r.lessnBg);
+const online = (id) => foreground(id);
 function pushConv(convId, ev, exceptId) { for (const m of all('SELECT account_id FROM members WHERE conv_id = ?', convId)) if (m.account_id !== exceptId) push(m.account_id, ev); }
 function events(req, res, acc, url) {
   // who is listening: the app tells its device id, kind (pc / phone / web) and name (for the phone ↔ PC link)
@@ -26,18 +28,20 @@ function events(req, res, acc, url) {
   res.lessnRole = ['pc', 'phone', 'web'].includes(url?.searchParams.get('role')) ? url.searchParams.get('role') : 'web';
   res.lessnName = str(url?.searchParams.get('name'), 60) || res.lessnRole;
   res.lessnSince = Date.now();
+  res.lessnBg = url?.searchParams.get('bg') === '1';
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'Access-Control-Allow-Origin': '*' });
   res.write(`retry: 3000\ndata: ${JSON.stringify({ type: 'hello', me: acc.id, iceServers: config.get().iceServers, motd: config.get().motd })}\n\n`);
-  const first = !streams.has(acc.id);
-  if (first) streams.set(acc.id, new Set());
+  const wasOnline = foreground(acc.id);
+  if (!streams.has(acc.id)) streams.set(acc.id, new Set());
   streams.get(acc.id).add(res);
-  if (first) presence(acc, true);
+  if (!wasOnline && !res.lessnBg) presence(acc, true);
   const ka = setInterval(() => { try { res.write(': keep-alive\n\n'); } catch { /* closed */ } }, 25000);
   req.on('close', () => {
     clearInterval(ka);
     const set = streams.get(acc.id);
     set?.delete(res);
-    if (set && !set.size) { streams.delete(acc.id); presence(acc, false); leaveAllCalls(acc.id); }
+    if (set && !set.size) streams.delete(acc.id);
+    if (!res.lessnBg && !foreground(acc.id)) { presence(acc, false); leaveAllCalls(acc.id); }
   });
 }
 function presence(acc, on) {
@@ -81,7 +85,11 @@ function addMessage(convId, senderId, o) {
   if (senderId) run('UPDATE members SET archived = 0 WHERE conv_id = ? AND account_id != ? AND archived = 1', convId, senderId);
   const m = msgOut(one('SELECT * FROM messages WHERE id = ?', Number(r.lastInsertRowid)));
   if (senderId) run('UPDATE members SET last_read = ? WHERE conv_id = ? AND account_id = ?', m.id, convId, senderId);
-  pushConv(convId, { type: 'msg', message: m });
+  // every member gets the chat's name (for notifications) and whether they muted it
+  const c = one('SELECT kind, name FROM convs WHERE id = ?', convId);
+  for (const mem of all('SELECT account_id, muted FROM members WHERE conv_id = ?', convId)) {
+    push(mem.account_id, { type: 'msg', message: m, convKind: c?.kind, convName: c?.kind === 'dm' ? '' : c?.name || '', muted: !!mem.muted });
+  }
   return m;
 }
 const system = (convId, text, meta) => addMessage(convId, null, { kind: 'system', text, meta });
@@ -184,7 +192,7 @@ async function callRoute(req, res, acc, convId) {
 const linkWait = new Map(); // call id -> { res, acc, timer }
 function linkDevices(acc) {
   const out = [];
-  for (const r of streams.get(acc.id) || []) if (!out.some((d) => d.id === r.lessnDev)) out.push({ id: r.lessnDev, role: r.lessnRole, name: r.lessnName, since: r.lessnSince });
+  for (const r of streams.get(acc.id) || []) if (!r.lessnBg && !out.some((d) => d.id === r.lessnDev)) out.push({ id: r.lessnDev, role: r.lessnRole, name: r.lessnName, since: r.lessnSince });
   return out;
 }
 async function linkRoute(req, res, url, acc) {
@@ -307,7 +315,7 @@ async function route(req, res, url) {
     if (sub === '/read' && req.method === 'POST') {
       const j = await readJsonBody(req);
       const upto = int(j.upto, 0, 1e15) || 0;
-      if (upto > mem.last_read) { run('UPDATE members SET last_read = ? WHERE conv_id = ? AND account_id = ?', upto, convId, acc.id); pushConv(convId, { type: 'read', conv: convId, user: acc.id, upto }, acc.id); }
+      if (upto > mem.last_read) { run('UPDATE members SET last_read = ? WHERE conv_id = ? AND account_id = ?', upto, convId, acc.id); pushConv(convId, { type: 'read', conv: convId, user: acc.id, upto }, acc.id); push(acc.id, { type: 'read-self', conv: convId, upto }); }
       return send(res, 200, { ok: true });
     }
     if (sub === '/typing' && req.method === 'POST') { pushConv(convId, { type: 'typing', conv: convId, user: acc.id, name: acc.name }, acc.id); return send(res, 200, { ok: true }); }

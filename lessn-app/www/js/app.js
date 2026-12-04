@@ -35,6 +35,8 @@ import * as WG from './widgets.js';
 window.__lessnAssist = A;
 window.__lessnViews = { allExams };
 window.__lessnMessenger = MSG._messengerState;
+/** Windows notifications (and Android launch targets) open a screen through this. */
+window.__lessnOpen = (target) => { const x = String(target || ''); if (x.startsWith('chat:')) MSG.openChat(x.slice(5)); else if (x === 'msgs') setView('msgs', 'left'); };
 
 const DESK_NAV = [['today', 'Home', 'house'], ['week', 'Timetable', 'calendar-days'], ['calendar', 'Calendar', 'calendar-heart'], ['tasks', 'Homework', 'clipboard-list'], ['exams', 'Exams', 'graduation-cap'], ['ai', 'AI helper', 'sparkles'],
   ['iserv', 'IServ', 'school'], ['is-chat', 'Messenger', 'messages-square'], ['is-mail', 'E-Mail', 'mail'], ['is-files', 'Files', 'folders'], ['grades', 'Grades', 'award'], ['recorder', 'Summaries', 'audio-lines'], ['msgs', 'Lessn Chat', 'messages-square'], ['pc', 'Phone', 'smartphone'], ['customize', 'Customize', 'paintbrush'], ['more', 'Menu', 'layout-grid']];
@@ -154,6 +156,7 @@ export function render() {
   lastView = S.view;
   updateHeader();
   WG.pushWidgetsSoon();
+  MSG.trackActiveChat();
 }
 
 export function setView(v, dir) {
@@ -322,6 +325,14 @@ function onClick(e) {
     case 'directions': directions(); break;
     case 'notif-settings': openNotifSettings(); break;
     case 'notif-toggle': notifToggle(d.key); break;
+    case 'chat-notif': {
+      const v = !S.settings[d.key];
+      setS(d.key, v);
+      MSG.configureChatNotifications();
+      if (d.key === 'msgNotify' && v && !window.Capacitor && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+      rerenderSheet();
+      break;
+    }
     case 'dnd-toggle': dndToggle(); break;
     case 'dnd-access': native.openDndSettings(); break;
     case 'refresh-all': S.weeks = {}; refresh(); toast(t('Refreshing')); break;
@@ -694,6 +705,7 @@ async function startupExtras() {
   P.handleLaunch();
   LK.refreshFeeds();
   SRV.startServer();
+  setTimeout(() => MSG.configureChatNotifications(), 2500);
   if (CH.inClass()) CH.startClassSync();
   if (!native || isDesktop()) return;
   const s = S.settings;

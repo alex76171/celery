@@ -439,6 +439,14 @@ export async function openNotifSettings() {
       ${s.recAsk ? dd(t('Ask'), 'recAskMinutes', [['5', t('5 minutes before')], ['10', t('10 minutes before')], ['15', t('15 minutes before')]], String(s.recAskMinutes ?? 10)) : ''}
       ${s.recAsk ? `<button class="row" data-act="rec-subjects"><span class="row-text"><b>${esc(t('Subjects'))}</b><small>${esc((s.recAskSubjects || []).length ? (s.recAskSubjects || []).map((k) => subjLabel(k) || k).join(', ') : t('All subjects'))}</small></span>${icon('chevron-right', 'row-chev')}</button>` : ''}
     </div>`}
+    <div class="section-title">${icon('messages-square')}${esc(t('Messages'))}</div>
+    <div class="card">
+      ${toggle('msgNotify', t('Message notifications'), window.Capacitor && !window.Capacitor.isDesktop ? t('New messages and calls, also when Lessn is closed. Reply right in the notification.') : window.Capacitor?.isDesktop ? t('Windows notifications while Lessn runs in the taskbar') : t('Browser notifications while this tab is open in the background'), 'chat-notif')}
+      ${S.settings.msgNotify !== false && window.Capacitor && !window.Capacitor.isDesktop ? toggle('msgInstant', t('Instant delivery'), t('Keeps a small connection to the Lessn server so messages arrive at once. Android shows a silent notice for it; long-press it to hide it. Off: Lessn checks every 15 minutes.'), 'chat-notif') : ''}
+      ${toggle('msgBanner', t('Banner inside the app'), t('New messages from other chats slide in at the top while you use Lessn'), 'chat-notif')}
+      ${toggle('msgSound', t('Sound inside the app'), t('A soft sound for new messages'), 'chat-notif')}
+    </div>
+    <p class="hint">${esc(t('To silence one chat: open it, tap its name at the top and turn on "Mute".'))}</p>
     <button class="btn small ghost center-btn" data-act="notif-test">${icon('bell')}${esc(t('Send a test notification'))}</button>
     ${store.iserv() ? `<div class="section-title">${icon('school')}IServ</div><div class="card">${toggle('iservNotify', t('IServ notifications'), t('New messages and IServ notifications, checked every 15 minutes'), 'iserv-notify')}</div>` : ''}
     <div class="section-title">${icon('bell-off')}${esc(t('Do not disturb'))}</div>

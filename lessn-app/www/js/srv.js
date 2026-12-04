@@ -230,6 +230,7 @@ const keepLiveHidden = () => platform() === 'windows' || window.__lessnInCall; /
 async function afterSignIn(j, password) {
   // class sharing starts right away (not only on the next app start)
   setTimeout(() => import('./classhub.js').then((m) => { m.startClassSync(); m.syncClass(); }).catch(() => {}), 500);
+  setTimeout(() => import('./messenger.js').then((m) => m.configureChatNotifications()).catch(() => {}), 800);
   const key = await deriveKey(password, j.me.id);
   write(ACC, { session: j.session, me: j.me, key, server: serverUrl() });
   localStorage.removeItem('lessn:srvsync:seq'); localStorage.removeItem('lessn:srvsync:pushed');
@@ -254,6 +255,7 @@ export async function logout(all = false) {
   try { await api('/api/account/logout', { method: 'POST', body: all ? { all: true } : {} }); } catch { /* offline */ }
   write(ACC, null);
   stopLive();
+  import('./messenger.js').then((m) => m.configureChatNotifications()).catch(() => {});
 }
 
 // ------------------------------------------------------------ live events (messenger, calls, notices)
@@ -414,7 +416,7 @@ export function srvAction(act, d, el) {
     'acc-delete': async () => {
       if (!await uiConfirm(t('Delete your Lessn account and everything saved on the server? This cannot be undone.'), { danger: true, ok: t('Delete') })) return;
       const pw = await uiPrompt(t('Enter your password to confirm'), '', { type: 'password' }); if (!pw) return;
-      try { await api('/api/account', { method: 'DELETE', body: { password: pw } }); write(ACC, null); stopLive(); toast(t('Account deleted')); closeSheet(); render(); } catch (e) { toast(t(e.message), 'err'); }
+      try { await api('/api/account', { method: 'DELETE', body: { password: pw } }); write(ACC, null); stopLive(); import('./messenger.js').then((m) => m.configureChatNotifications()).catch(() => {}); toast(t('Account deleted')); closeSheet(); render(); } catch (e) { toast(t(e.message), 'err'); }
     },
   };
   if (!X[act]) return false;

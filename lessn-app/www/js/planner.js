@@ -407,6 +407,8 @@ export async function handleLaunch() {
   else if (target === 'recorder' || target === 'rec') setView('recorder', 'left');
   else if (target === 'today') setView('today');
   else if (['tasks', 'exams', 'week', 'msgs', 'ai'].includes(target)) setView(target, 'left');
+  else if (target.startsWith('chat:')) import('./messenger.js').then((m) => m.openChat(target.slice(5)));
+  else if (target === 'chat-settings') import('./features.js').then((m) => m.openNotifSettings());
   else if (target === 'rec-perm') { setView('today'); toast(t('Allow the microphone, then tap Yes to record')); }
   else if (target.startsWith('checkin:')) { setView('today'); setTimeout(() => openStudyHelp(target.slice(8)), 400); }
 }

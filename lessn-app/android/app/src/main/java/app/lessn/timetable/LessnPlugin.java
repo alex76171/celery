@@ -844,6 +844,44 @@ public class LessnPlugin extends Plugin {
     }
 
     // ------------------------------------------------------------ v4: launch targets, background recordings, check-ins, notification health
+    /** Messenger notifications: the Lessn server session (to fetch messages and send replies) and the settings. */
+    @PluginMethod
+    public void setChatConfig(PluginCall call) {
+        Context c = getContext();
+        android.content.SharedPreferences.Editor e = Chat.prefs(c).edit();
+        String session = call.getString("session", null);
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false)) && session != null && !session.isEmpty();
+        e.putBoolean("enabled", enabled).putBoolean("instant", Boolean.TRUE.equals(call.getBoolean("instant", true)));
+        if (session != null) e.putString("session", session); else e.remove("session");
+        e.putString("server", call.getString("server", "")).putString("version", call.getString("version", ""));
+        if (call.getData().has("me")) e.putLong("me", call.getData().optLong("me", -1));
+        if (call.getData().has("labels")) e.putString("labels", call.getData().optJSONObject("labels") != null ? call.getData().optJSONObject("labels").toString() : "{}");
+        e.apply();
+        androidx.work.WorkManager wm = androidx.work.WorkManager.getInstance(c);
+        if (enabled) {
+            Chat.ensureChannels(c);
+            androidx.work.Constraints net = new androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build();
+            wm.enqueueUniquePeriodicWork("chat-check", androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+                new androidx.work.PeriodicWorkRequest.Builder(ChatWorker.class, 15, java.util.concurrent.TimeUnit.MINUTES).setConstraints(net).build());
+            ChatService.start(c);
+        } else {
+            wm.cancelUniqueWork("chat-check");
+            ChatService.stop(c);
+            Chat.clearAll(c);
+        }
+        call.resolve();
+    }
+
+    /** Which chat is open in the app (its notification goes away and no new one comes while it is open). */
+    @PluginMethod
+    public void setActiveChat(PluginCall call) {
+        String conv = call.getString("conv", null);
+        Chat.activeConv = conv;
+        Chat.appVisible = true;
+        if (conv != null) Chat.clear(getContext(), conv);
+        call.resolve();
+    }
+
     /** Data for the home screen widgets (lessons, homework, tests, labels); redraws them. */
     @PluginMethod
     public void setWidgetData(PluginCall call) {

@@ -39,8 +39,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onPause() {
+        super.onPause();
+        Chat.appVisible = false;
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        Chat.appVisible = true;
+        if (Chat.instant(this)) ChatService.start(this);
         if (pendingArm == null) return;
         final Intent src = pendingArm;
         pendingArm = null;
