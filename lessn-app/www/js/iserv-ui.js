@@ -575,7 +575,9 @@ async function startPolling() {
   const c = client();
   while (I.polling && c && store.iserv() && ['is-chat', 'is-room', 'iserv'].includes(S.view) && !document.hidden) {
     try {
-      const updates = await c.poll(20000);
+      I.pollAt = Date.now();
+      const updates = await c.poll(I.pollFails ? 5000 : 15000);
+      I.pollFails = 0;
       for (const [roomId, msgs] of Object.entries(updates)) {
         const r = (I.rooms || []).find((x) => x.id === roomId);
         const lastMsg = msgs[msgs.length - 1];
@@ -601,12 +603,19 @@ async function startPolling() {
       if (S.view === 'is-chat' && !$('#room-q:focus')) filterRooms(roomQuery);
     } catch (e) {
       console.warn(e);
-      await new Promise((r) => setTimeout(r, 5000));
+      I.pollFails = (I.pollFails || 0) + 1;
+      await new Promise((r) => setTimeout(r, Math.min(1500 * I.pollFails, 8000)));
     }
   }
   I.polling = false;
 }
-export const resumePolling = () => { if (['is-chat', 'is-room'].includes(S.view)) startPolling(); };
+export const resumePolling = () => { if (['is-chat', 'is-room', 'iserv'].includes(S.view) && client() && (I.rooms || I.room)) startPolling(); };
+// a long poll can hang without failing (network change, sleep): start a fresh loop when it was quiet too long
+setInterval(() => {
+  if (document.hidden || !['is-chat', 'is-room'].includes(S.view)) return;
+  if (I.polling && Date.now() - (I.pollAt || 0) > 45000) I.polling = false;
+  resumePolling();
+}, 10000);
 
 // ---------------------------------------------------------------- mail
 export function loadMail(more = false) {

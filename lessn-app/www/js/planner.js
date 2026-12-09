@@ -214,6 +214,13 @@ export function saveEvent(id) {
   reschedule();
   toast(examTypes.has(type) ? (share && !old?.cid ? t('Saved. Sharing it with your class…') : t('Saved. The AI now knows about this test.')) : t('Saved'));
 }
+/** Removes an event without asking (Undo of an AI action). */
+export function removeEvent(id) {
+  const gone = myEvents().find((x) => x.id === id);
+  if (gone?.cid) unshare(gone.cid);
+  setEvents(myEvents().filter((x) => x.id !== id));
+  ctxCache.t = 0; reschedule();
+}
 export async function deleteEvent(id) {
   if (!await uiConfirm(t('Delete this entry?'), { danger: true, ok: t('Delete') })) return;
   const gone = myEvents().find((x) => x.id === id);

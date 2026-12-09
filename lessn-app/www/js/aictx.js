@@ -118,14 +118,65 @@ export async function fullContext() {
 }
 
 /** Tells the AI how to act in the app. */
-export const ACTIONS_HELP = `You can DO things in the Lessn app. When the student asks you to (or it clearly helps), add one or more blocks like this, each with one JSON object; the app shows them as cards the student confirms with one tap:
+export const ACTIONS_HELP = `You can DO things in the Lessn app yourself. When the student asks you to add, put in, save, note or remember something (a test, homework, an event, a reminder, a note, flashcards), DO it: add a block like this with one JSON object (one block per action). Lessn runs add_homework, add_test, add_event, add_note, make_flashcards and mark_done right away (the student can undo); send_message, open and geogebra wait for one tap.
 \`\`\`lessn
-{"action":"add_homework","subject":"Mathe","text":"Buch S. 42 Nr. 3-7","due":"2026-12-10"}
+{"action":"add_test","subject":"Mathe","title":"Klassenarbeit Brüche","date":"2026-12-10","time":"08:00"}
 \`\`\`
 Actions: add_homework {subject,text,due}; add_test {subject,title,date,time?,share?(true = share with the class)}; add_event {title,date,start?,end?,type?("event","reminder","trip","presentation"),notes?};
 add_note {text}; make_flashcards {deck,cards:[{q,a}]}; send_message {to (name or username of a chat),text}; open {app: "geogebra","calculator","converter","periodic","formulas","flashcards","whiteboard","dictionary","wikipedia","translator","weather","phet","focus","calendar","week","homework","exams","messenger","grades"};
 geogebra {commands:["f(x)=x^2-4","A=(1,2)"], app?:"graphing"|"geometry"|"3d"} (opens GeoGebra and runs the commands, great to show graphs); mark_done {homework text or subject}.
-Dates are YYYY-MM-DD. Use the data above; never invent tests or homework. Only past items are in the "already happened" lists.`;
+Dates are YYYY-MM-DD; work out words like "tomorrow" or "next Friday" from today's date, and use the subject names from the timetable. If something important is missing (for example which day), ask first instead of guessing. After the block, say in one short sentence what you did. Never invent tests or homework the student did not mention. Only past items are in the "already happened" lists.`;
+
+/** Actions Lessn runs by itself (they can be undone); the others wait for a tap. */
+export const AUTO = new Set(['add_homework', 'add_test', 'add_event', 'add_note', 'make_flashcards', 'mark_done']);
+/** Finds action objects in an AI answer (```lessn blocks, and ```json blocks with an "action"). */
+export function findActions(text) {
+  const out = [];
+  const re = /```\s*(lessn|lessn-action|action|json)?\s*\n([\s\S]*?)```/gi;
+  let m;
+  while ((m = re.exec(String(text || '')))) {
+    try {
+      const v = JSON.parse(m[2].trim());
+      (Array.isArray(v) ? v : [v]).forEach((a) => { if (a && typeof a === 'object' && a.action) out.push(a); });
+    } catch { /* not JSON */ }
+  }
+  return out;
+}
+const keyOf = (a) => { const s = JSON.stringify(a); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `a${(h >>> 0).toString(36)}`; };
+const doneMap = () => rd('aiDone', {});
+const setDone = (k, v) => { const m = doneMap(); if (v) m[k] = v; else delete m[k]; const keys = Object.keys(m); if (keys.length > 300) keys.slice(0, keys.length - 300).forEach((x) => delete m[x]); localStorage.setItem('lessn:aiDone', JSON.stringify(m)); };
+export const actionState = (a) => doneMap()[keyOf(a)] || null;
+
+/** Runs the automatic actions of a new AI answer. Returns how many ran. */
+export async function autoRun(text) {
+  let n = 0;
+  for (const a of findActions(text)) {
+    if (!AUTO.has(a.action) || actionState(a)) continue;
+    try { await doAction(a); n++; } catch (e) { console.warn('ai action', e); }
+  }
+  return n;
+}
+/** Runs an action and remembers it (with what is needed to undo it). */
+export async function doAction(a) {
+  const r = await runAction(a);
+  setDone(keyOf(a), { msg: r.msg, undo: r.undo || null, t: Date.now() });
+  return r.msg;
+}
+export async function undoAction(a) {
+  const st = actionState(a);
+  const u = st?.undo;
+  const { render } = await import('./app.js');
+  if (u) {
+    if (u.hw) (await import('./assist.js')).removeMyHomework(u.hw);
+    if (u.ev) (await import('./planner.js')).removeEvent(u.ev);
+    if (u.note != null) localStorage.setItem('lessn:wgNote', u.note);
+    if (u.decks != null) localStorage.setItem('lessn:decks', u.decks);
+    if (u.undone) store.setHomeworkDone(u.undone, false);
+  }
+  setDone(keyOf(a), null);
+  render();
+  return t('Undone');
+}
 
 // ------------------------------------------------------------ action cards
 const ICON = { add_homework: 'clipboard-list', add_test: 'graduation-cap', add_event: 'calendar-plus', add_note: 'sticky-note', make_flashcards: 'layers', send_message: 'send', open: 'external-link', geogebra: 'chart-line', mark_done: 'circle-check' };
@@ -146,8 +197,11 @@ export function describe(a) {
 }
 export function actionCard(id, a) {
   const [title, sub] = describe(a);
-  return `<div class="ai-action" data-block="${id}"><span class="aa-ic">${icon(ICON[a.action] || 'zap')}</span><span class="aa-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span>
-    <button class="btn small" data-act="ai-action-do" data-id="${id}">${esc(a.action === 'open' || a.action === 'geogebra' ? t('Open') : t('Do it'))}</button></div>`;
+  const st = actionState(a);
+  const btn = st
+    ? `<span class="aa-done">${icon('check')}${esc(t('Done'))}</span>${st.undo ? `<button class="btn small ghost" data-act="ai-action-undo" data-id="${id}">${icon('undo-2')}${esc(t('Undo'))}</button>` : ''}`
+    : `<button class="btn small" data-act="ai-action-do" data-id="${id}">${esc(a.action === 'open' || a.action === 'geogebra' ? t('Open') : t('Do it'))}</button>`;
+  return `<div class="ai-action ${st ? 'done' : ''}" data-block="${id}"><span class="aa-ic">${icon(st ? 'circle-check' : ICON[a.action] || 'zap')}</span><span class="aa-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${btn}</div>`;
 }
 
 const toU = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? Number(`${m[1]}${m[2]}${m[3]}`) : toUntisDate(new Date()); };
@@ -160,46 +214,47 @@ export async function runAction(a) {
       const id = `h${Date.now()}`;
       A.addMyHomework([{ id, subject: a.subject || '', text: a.text || '', due: toU(a.due), date: toUntisDate(new Date()) }]);
       import('./classhub.js').then((m) => m.afterAddHomework(id)).catch(() => {});
-      render(); return t('Homework added');
+      render(); return { msg: t('Homework added'), undo: { hw: id } };
     }
     case 'add_test': {
       const P = await import('./planner.js');
-      P.addEvent({ type: 'test', title: a.title || a.subject || t('Test'), subject: a.subject || '', date: toU(a.date), start: a.time || '', share: a.share });
-      render(); return t('Test added');
+      const ev = P.addEvent({ type: 'test', title: a.title || a.subject || t('Test'), subject: a.subject || '', date: toU(a.date), start: a.time || '', share: a.share });
+      render(); return { msg: t('Test added'), undo: { ev: ev.id } };
     }
     case 'add_event': {
       const P = await import('./planner.js');
-      P.addEvent({ type: a.type || 'event', title: a.title || t('Event'), date: toU(a.date), start: a.start || '', end: a.end || '', notes: a.notes || '' });
-      render(); return t('Added to your calendar');
+      const ev = P.addEvent({ type: a.type || 'event', title: a.title || t('Event'), date: toU(a.date), start: a.start || '', end: a.end || '', notes: a.notes || '' });
+      render(); return { msg: t('Added to your calendar'), undo: { ev: ev.id } };
     }
     case 'add_note': {
       const old = localStorage.getItem('lessn:wgNote') || '';
       localStorage.setItem('lessn:wgNote', `${old ? `${old}\n` : ''}${a.text || ''}`.trim());
-      render(); return t('Note saved on Home');
+      render(); return { msg: t('Note saved on Home'), undo: { note: old } };
     }
     case 'make_flashcards': {
+      const before = localStorage.getItem('lessn:decks') || '[]';
       const decks = rd('decks', []);
       const cards = (a.cards || []).filter((c) => c && (c.q || c.front)).map((c) => ({ q: c.q || c.front, a: c.a || c.back || '', box: 0, due: 0 }));
       const ex = decks.find((d) => d.name === a.deck);
       if (ex) ex.cards.push(...cards); else decks.unshift({ id: `d${Date.now()}`, name: a.deck || t('Flashcards'), cards, t: Date.now() });
       localStorage.setItem('lessn:decks', JSON.stringify(decks));
-      return t('{n} flashcards saved', { n: cards.length });
+      return { msg: t('{n} flashcards saved', { n: cards.length }), undo: { decks: before } };
     }
     case 'send_message': {
       const M = await import('./messenger.js');
       await M.sendTo(a.to, a.text);
-      return t('Sent');
+      return { msg: t('Sent') };
     }
     case 'open': {
       const view = { week: 'week', homework: 'tasks', exams: 'exams', messenger: 'msgs', grades: 'grades', calendar: 'calendar', focus: 'focus' }[a.app];
-      if (a.app === 'focus') { (await import('./focus.js')).openFocus?.(); return t('Opened'); }
-      if (view) { setView(view, 'left'); return t('Opened'); }
+      if (a.app === 'focus') { (await import('./focus.js')).openFocus?.(); return { msg: t('Opened') }; }
+      if (view) { setView(view, 'left'); return { msg: t('Opened') }; }
       (await import('./apps.js')).openApp(a.app);
-      return t('Opened');
+      return { msg: t('Opened') };
     }
     case 'geogebra': {
       (await import('./apps.js')).openApp('geogebra', { commands: a.commands || [], app: a.app || 'graphing' });
-      return t('Opened');
+      return { msg: t('Opened') };
     }
     case 'mark_done': {
       const A = await import('./assist.js');
@@ -208,7 +263,7 @@ export async function runAction(a) {
       if (!h) throw new Error(t('Homework not found'));
       store.setDone?.(h.key, true);
       const m = store.doneHomework(); m[h.key] = true; localStorage.setItem('lessn:hwdone', JSON.stringify(m));
-      render(); return t('Marked as done');
+      render(); return { msg: t('Marked as done'), undo: { undone: h.key } };
     }
     default: throw new Error('Unknown action');
   }

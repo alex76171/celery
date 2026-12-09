@@ -22,9 +22,77 @@ let blockSeq = 0;
 const FILE_IC = [[/\.pdf$/, 'file-text'], [/\.(png|jpe?g|svg|gif|webp)$/, 'image'], [/\.(csv|xlsx?)$/, 'file-spreadsheet'], [/\.(py|js|ts|java|c|cpp|html?|css|json|sh)$/, 'file-code'], [/\.(md|txt|docx?)$/, 'file-text']];
 const fileIcon = (n) => (FILE_IC.find(([re]) => re.test(n.toLowerCase())) || [0, 'file'])[1];
 
-/** Markdown -> HTML. */
-export function renderMd(src, { live = true } = {}) {
-  const lines = String(src || '').replace(/\r/g, '').split('\n');
+// ---------------------------------------------------------------- Math (KaTeX, bundled for offline use)
+let katex = null;
+let katexLoading = null;
+const MATH = [];
+/** Loads KaTeX (code + styles) once; formulas rendered before that are upgraded when it is ready. */
+export function loadMath() {
+  if (katex) return Promise.resolve(katex);
+  if (!katexLoading) {
+    if (!document.querySelector('link[data-katex]') && !window.__lessnKatexCss) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = 'css/katex.css'; l.dataset.katex = '1';
+      document.head.appendChild(l);
+    }
+    katexLoading = (window.__lessnKatex ? Promise.resolve(window.__lessnKatex) : import('./vendor/katex.mjs').then((m) => m.default || m))
+      .then((k) => { katex = k; upgradeMath(); return k; })
+      .catch(() => { katexLoading = null; return null; });
+  }
+  return katexLoading;
+}
+const texHtml = (tex, display) => {
+  if (katex) {
+    try { return katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore', output: 'html', trust: false }); } catch { /* fall through */ }
+  }
+  loadMath();
+  return `<span class="math-src${display ? ' d' : ''}" data-tex="${esc(tex)}">${esc(tex)}</span>`;
+};
+/** Renders formulas that were shown as source while KaTeX was loading. */
+export function upgradeMath(root = document) {
+  if (!katex) return;
+  root.querySelectorAll('.math-src').forEach((el) => {
+    const d = el.classList.contains('d');
+    const html = texHtml(el.dataset.tex || '', d);
+    const tmp = document.createElement(d ? 'div' : 'span');
+    tmp.className = d ? 'md-math' : 'md-imath';
+    tmp.innerHTML = html;
+    el.replaceWith(tmp);
+  });
+}
+// formulas are swapped for placeholders before the Markdown pass (so * and _ inside them are not eaten)
+function protectMath(src) {
+  const put = (tex, d) => `\u0001${MATH.push({ tex: tex.trim(), d }) - 1}\u0001`;
+  // keep code (fenced and inline) untouched
+  return src.split(/(```[\s\S]*?(?:```|$)|`[^`\n]+`)/).map((part, k) => {
+    if (k % 2) return part;
+    return part
+      .replace(/\$\$([\s\S]+?)\$\$/g, (_, x) => `\n${put(x, true)}\n`)
+      .replace(/\\\[([\s\S]+?)\\\]/g, (_, x) => `\n${put(x, true)}\n`)
+      .replace(/\\\(([\s\S]+?)\\\)/g, (_, x) => put(x, false))
+      .replace(/(^|[^\\$\w])\$(?![\s$])([^$\n]+?)(?<![\s\\])\$(?![\w$])/g, (m, pre, x) => (/^\d+([.,]\d+)?$/.test(x) ? m : pre + put(x, false)))
+      // a line with bare LaTeX commands and no delimiters (\frac{1}{2}, x^{2} \cdot y …)
+      .replace(/^([^\n\u0001]*?)((?:[A-Za-z0-9 ()+\-=*/.,|<>]*\\(?:frac|dfrac|sqrt|cdot|times|div|pm|leq?|geq?|neq|approx|infty|sum|int|lim|alpha|beta|gamma|delta|Delta|pi|theta|lambda|mu|sigma|omega|vec|overline|binom|log|ln|sin|cos|tan|rightarrow|Rightarrow)\b[^\n\u0001]*?))\s*$/gm,
+        (m, pre, x) => (/[{}^_\\]/.test(x) && !/[\u00c0-\u024f]{3}|\b(the|und|der|die|das|and|is|ist)\b/i.test(x.replace(/\\[a-z]+/gi, '')) ? pre + put(x, false) : m))
+      // single LaTeX bits inside a normal sentence
+      .replace(/\\(?:d?frac|binom)\{[^{}\n]*\}\{[^{}\n]*\}|\\sqrt(?:\[[^\]\n]*\])?\{[^{}\n]*\}|\\(?:vec|overline)\{[^{}\n]*\}|\\(?:cdot|times|div|pm|leq?|geq?|neq|approx|infty|alpha|beta|gamma|delta|Delta|pi|theta|lambda|mu|sigma|omega|rightarrow|Rightarrow)\b|\b[A-Za-z0-9]\^(?:\{[^{}\n]+\}|\d+)/g, (x) => put(x, false));
+  }).join('');
+}
+const restoreMath = (html) => html
+  .replace(/<p>\u0001(\d+)\u0001<\/p>/g, (_, n) => `<div class="md-math">${texHtml(MATH[n].tex, true)}</div>`)
+  .replace(/\u0001(\d+)\u0001/g, (_, n) => (MATH[n].d ? `<div class="md-math">${texHtml(MATH[n].tex, true)}</div>` : `<span class="md-imath">${texHtml(MATH[n].tex, false)}</span>`));
+const hasMath = (s) => /\$|\\[([]|\\(frac|sqrt|cdot|times|pi|pm)|\w\^[{\d]/.test(s);
+
+/** Markdown -> HTML (with formulas). */
+export function renderMd(src, opts = {}) {
+  src = String(src || '').replace(/\r/g, '');
+  if (!hasMath(src)) return renderMdRaw(src, opts);
+  MATH.length = 0;
+  return restoreMath(renderMdRaw(protectMath(src), opts));
+}
+
+function renderMdRaw(src, { live = true } = {}) {
+  const lines = src.split('\n');
   const out = [];
   let i = 0;
   let list = null; // { type, items }
@@ -51,7 +119,7 @@ export function renderMd(src, { live = true } = {}) {
         continue;
       }
       // an action the AI wants to do in the app (add homework, a test, open GeoGebra …): a card to confirm
-      if (/^(lessn|lessn-action|action)$/i.test(info)) {
+      if (/^(lessn|lessn-action|action|json)$/i.test(info) && /"action"\s*:/.test(code)) {
         let act = null;
         try { act = JSON.parse(code); } catch { /* not JSON: show as code */ }
         if (act && act.action && window.__lessnActionCard) { BLOCKS[id] = { action: act }; out.push(window.__lessnActionCard(id, act)); continue; }

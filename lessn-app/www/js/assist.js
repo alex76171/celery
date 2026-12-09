@@ -157,6 +157,13 @@ export function toggleHomework(key) {
   store.setHomeworkDone(key, v);
   return v;
 }
+/** Removes own homework without asking (Undo of an AI action). */
+export function removeMyHomework(id) {
+  const gone = myHomework().find((h) => h.id === id);
+  if (gone?.cid) unshare(gone.cid);
+  setMyHomework(myHomework().filter((h) => h.id !== id));
+  refreshCtx();
+}
 export function deleteHomework(key) {
   const gone = myHomework().find((h) => `m${h.id}` === key);
   if (gone?.cid) unshare(gone.cid);
@@ -191,6 +198,7 @@ async function systemPrompt(extra) {
   return `You are a friendly, patient tutor for a school student in Germany. Explain step by step and check understanding.
 Help the student learn: give hints and explanations before full solutions, but give the full solution if they ask for it.
 Reply in ${lang} unless the student writes in another language. Keep answers short and clear. Use Markdown: headings, **bold**, lists, tables, and --- for a dividing line.
+Write every formula, equation or calculation in LaTeX between dollar signs: $x^2 + 3x = 0$ inside a sentence, and $$\\frac{a}{b} = c$$ on its own line for bigger ones. The app shows them as real formulas. Never write LaTeX commands without the dollar signs.
 Today is ${fmt(new Date(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.
 You can create files for the student: put the file content in a code block whose info string is file:NAME.EXT, for example \`\`\`file:Lernzettel.pdf (write the content as Markdown and the app turns it into a PDF), file:vocab.csv, file:notes.md, file:page.html or file:diagram.svg. Only make a file when it helps or when asked.
 The student can run code: Python in a \`\`\`python block (numpy, pandas, matplotlib and more work; files saved to the current folder and plots shown with plt.show() appear as attachments) and JavaScript in a \`\`\`js block. Use this for calculations, charts and data.
@@ -478,6 +486,9 @@ export async function sendAI(textOverride) {
   try {
     const r = await aiChat({ messages: msgs.filter((m) => !m.alt).map((m) => (m.docText ? { ...m, text: m.text + m.docText } : m)), system: await systemPrompt(c.context), provider: c.ai || (S.view === 'ai-chat' ? '' : homeAI) });
     msgs.push({ role: 'model', text: r.text, by: r.name, note: r.fellBack ? t('{name} answered because the other AI failed.', { name: r.name.split(' · ')[0] }) : '' });
+    if (S.settings.aiAutoDo !== false && S.settings.aiKnowsSchedule !== false) {
+      try { const X = await import('./aictx.js'); const n = await X.autoRun(r.text); if (n) toast(n === 1 ? t('Done – you can undo it below.') : t('{n} things done – you can undo them below.', { n })); } catch (e) { console.warn(e); }
+    }
   } catch (e) {
     msgs.push({ role: 'model', text: `⚠ ${t(e.message)}` });
   }

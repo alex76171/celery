@@ -4,7 +4,7 @@ import { menuLayout } from './customize.js';
 import {
   dd, formSelect, formDate, uiConfirm, S, t, esc, icon, fmt, fmtTime, relDay, inDays, sameDay, addDays, startOfDay, daysBetween, toUntisDate, fromUntisDate, pad,
   subjLabel, colorFor, PALETTE, hash, store, emptyState, skeleton, badge, stagger, row, seg, toggle, openSheet, closeSheet,
-  rerenderSheet, toast, THEMES, FONTS, VERSION, currentTheme, isDark, nowMin, subjKey, subjName, durText,
+  rerenderSheet, toast, THEMES, STYLES, MODES, FONTS, VERSION, currentTheme, isDark, nowMin, subjKey, subjName, durText,
 } from './core.js';
 import { LANGS } from './i18n.js';
 import { native, hasNative } from './native.js';
@@ -18,52 +18,70 @@ import { render } from './app.js';
 
 // ---------------------------------------------------------------- Menu
 export function viewMore() {
-  const a = S.account;
   const s = S.settings;
-  const off = offlineInfo();
   const tabs = userTabs();
-  // [view, icon, label, tag, action, server feature]
+  // places you can go (tabs already in the bottom bar are left out); rarely used things live in the settings groups
   const DEF = {
-    ...Object.fromEntries(Object.entries(TAB_DEFS).map(([k, d]) => [k, [k, d.icon, t(d.label === 'Recorder' ? (window.Capacitor?.isDesktop ? 'Summaries' : 'Lesson recorder') : d.label === 'AI' ? 'AI helper' : d.label), (k === 'recorder' && !window.Capacitor?.isDesktop) || k === 'ai' ? 'Beta' : '', 'nav', d.feature]])),
-    account: ['account', 'user', t('Lessn account'), '', 'account', 'accounts'],
-    class: ['class', 'users', t('Class sharing'), '', 'cls-open', 'classes'],
-    gallery: ['gallery', 'sparkles', t('Design gallery'), t('New'), 'gallery', 'gallery'],
-    browse: ['browse', 'users', t('Other timetables'), '', 'browse'],
-    holidays: ['holidays', 'sun', t('Holidays'), '', 'holidays'],
-    directions: ['directions', 'navigation', t('Directions to school'), '', 'directions'],
-    focus: ['focus', 'timer', t('Focus timer'), '', 'focus'],
-    'notif-settings': ['notif-settings', 'bell', t('Notifications'), '', 'notif-settings'],
-    pc: ['pc', 'monitor', window.Capacitor?.isDesktop ? t('Phone') : t('PC'), '', 'nav'],
-    links: ['links', 'link', t('Linked apps'), '', 'nav'],
+    ...Object.fromEntries(Object.entries(TAB_DEFS).map(([k, d]) => [k, [k, d.icon, t(d.label === 'Recorder' ? (window.Capacitor?.isDesktop ? 'Summaries' : 'Recorder') : d.label === 'AI' ? 'AI helper' : d.label), d.feature || '']])),
+    pc: ['pc', 'monitor-smartphone', window.Capacitor?.isDesktop ? t('Phone') : t('PC'), ''],
   };
+  delete DEF.customize;
   const ML = menuLayout();
-  const keys = [...Object.keys(TAB_DEFS).filter((k) => !ML.order.includes(k)), ...ML.order].filter((k) => DEF[k] && !tabs.includes(k) && !ML.hidden.has(k));
-  // server features: hidden without a server, greyed out while it is offline or turned off
-  const tiles = keys.map((k) => DEF[k]).filter((x) => !x[5] || serverUrl()).map((x) => (x[5] && !has(x[5]) ? [x[0], x[1], x[2], t('Offline'), 'feat-off', x[5], whyNot(x[5])] : x));
-  return `<div class="pad">
-    <button class="account"${stagger(0)} data-act="profiles"><div class="avatar">${icon('user')}</div><div><b>${esc(a.username)}</b><small>${esc(a.schoolName || a.school)}</small></div><span class="acc-switch">${icon('chevrons-up-down')}</span></button>
-    <div class="section-title">${esc(t('More'))}</div>
-    <div class="card list-card"${stagger(1)}>${tiles.map(([view, ic, label, tag, act, , why]) => `<button class="row ${act === 'feat-off' ? 'feat-off' : ''}" data-act="${act}" data-view="${view}" ${why ? `data-why="${esc(why)}"` : ''}>
-      <span class="row-ic tint" style="--c:${PALETTE[hash(view) % PALETTE.length]}">${icon(ic)}</span><span class="row-text"><b>${esc(label)}</b></span>${tag ? `<em class="tag">${tag}</em>` : ''}${icon('chevron-right', 'row-chev')}</button>`).join('')}</div>
+  const keys = [...Object.keys(DEF).filter((k) => !ML.order.includes(k)), ...ML.order].filter((k) => DEF[k] && !tabs.includes(k) && !ML.hidden.has(k));
+  const tiles = keys.map((k) => DEF[k]).filter((x) => !x[3] || serverUrl());
+  const me = meInfo();
+  const group = (g, ic, c, title, sub) => `<button class="row" data-act="set-group" data-g="${g}"><span class="row-ic tint" style="--c:${c}">${icon(ic)}</span><span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${icon('chevron-right', 'row-chev')}</button>`;
+  return `<div class="pad menu-page">
+    <button class="me-card"${stagger(0)} data-act="me"><span class="me-av" style="--c:${esc(me.color)}">${esc(me.initials)}</span>
+      <span class="me-txt"><b>${esc(me.name)}</b><small>${esc(me.sub)}</small></span>${me.signedIn ? `<em class="me-ok">${icon('circle-check', 'mini')}${esc(t('Synced'))}</em>` : `<em class="me-cta">${esc(t('Sign in'))}</em>`}</button>
+    ${tiles.length ? `<div class="menu-grid"${stagger(1)}>${tiles.map(([view, ic, label, feat]) => { const off = feat && !has(feat); return `<button class="mg ${off ? 'feat-off' : ''}" data-act="${off ? 'feat-off' : 'nav'}" data-view="${view}" ${off ? `data-why="${esc(whyNot(feat))}"` : ''} style="--c:${PALETTE[hash(view) % PALETTE.length]}"><span>${icon(ic)}</span>${esc(label)}</button>`; }).join('')}</div>` : ''}
     <div class="section-title">${esc(t('Settings'))}</div>
-    <div class="card">
-      ${dd(t('Language'), 'lang', Object.entries(LANGS), s.lang)}
-      ${row('tabs-edit', 'layout-grid', t('Tabs'), userTabs().map((k) => t(TAB_DEFS[k].label)).join(' · '))}
-      ${row('setup-ai', 'sparkles', t('AI helper'), aiReady() ? `${aiConfig().p.name} · ${aiConfig().model}` : t('Not set up'))}
-      ${row('setup-iserv', 'school', 'IServ', store.iserv()?.host || t('Not set up'))}
-      ${serverUrl() ? `<div class="row"><span class="row-ic">${icon('server')}</span><span class="row-text"><b>${esc(t('Lessn server'))}</b><small>${esc(srvOn() ? t('Connected') : t('Offline'))}</small></span></div>` : ''}
-      ${serverUrl() && platform() !== 'web' ? row('srv-check-update', 'download', t('Check for updates'), `Lessn ${VERSION}`) : ''}
-      ${dd(t('Days per week'), 'weekDays', [['auto', t('Auto')], ['5', '5'], ['6', '6'], ['7', '7']], s.weekDays)}
-      ${toggle('autoRefresh', t('Refresh on open'), t('Update when you return to the app'))}
+    <div class="card"${stagger(2)}>
+      ${group('look', 'palette', '#8b5cf6', t('Appearance'), t('Theme, light or dark, colors, tabs, Home'))}
+      ${group('notify', 'bell', '#f59e0b', t('Notifications'), t('Lessons, changes, messages, do not disturb'))}
+      ${group('logins', 'key-round', '#0ea5e9', t('Accounts & logins'), [S.account?.username, store.iserv() ? 'IServ' : '', aiReady() ? 'AI' : ''].filter(Boolean).join(' · '))}
+      ${group('school', 'calendar-days', '#22c55e', t('Timetable'), t('Week, holidays, other timetables, calendar apps'))}
+      ${group('data', 'database', '#64748b', t('Data & updates'), `${t('Offline data')} · Lessn ${VERSION}`)}
+      ${dd(t('Language'), 'lang', Object.entries(LANGS), s.lang, { ic: 'languages' })}
     </div>
-    <div class="section-title">${esc(t('Offline'))}</div>
-    <div class="card">
-      <div class="row static off-row"><span class="row-ic">${icon('download')}</span><span class="row-text"><b>${esc(t('{n} weeks saved for offline use', { n: off.weeks }))}</b><small>${off.at ? esc(t('Updated {d}', { d: `${relDay(new Date(off.at))} ${fmtTime(new Date(off.at).getHours() * 60 + new Date(off.at).getMinutes())}` })) : ''}</small></span></div>
-      ${row('refresh-all', 'refresh-cw', t('Refresh everything'))}${row('clear-cache', 'trash-2', t('Clear offline data'))}
-    </div>
-    <div class="card"><button class="row danger" data-act="logout"><span class="row-ic">${icon('log-out')}</span><span class="row-text"><b>${esc(t('Sign out'))}</b></span></button></div>
     <button class="version" data-act="version">Lessn ${VERSION}</button>
   </div>`;
+}
+/** Who is signed in (Lessn account, or else the WebUntis login) for the header avatar and the menu. */
+export function meInfo() {
+  let acc = null;
+  try { acc = window.__lessnSrvAccount?.(); } catch { /* none */ }
+  const me = acc?.me;
+  const name = me?.name || S.account?.displayName || S.account?.username || 'Lessn';
+  const initials = String(name).trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+  return {
+    signedIn: !!me, name, initials, color: me?.color && /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : 'var(--accent)',
+    sub: me ? [`@${me.username}`, me.class, me.school].filter(Boolean).join(' · ') : t('Lessn account: backup, chats, class sharing'),
+  };
+}
+/** The five settings groups (everything is still there, just not all at once). */
+export function openSettingsGroup(g) {
+  const s = S.settings;
+  const off = offlineInfo();
+  const title = (ic, x) => `<h2 class="sheet-title">${icon(ic)}${esc(x)}</h2>`;
+  const body = {
+    look: () => `${title('palette', t('Appearance'))}
+      <div class="card">${row('cz-open', 'paintbrush', t('Themes and design'), t('Theme, light / dark / midnight, colors, fonts'))}${row('tabs-edit', 'layout-grid', t('Tabs'), userTabs().map((k) => t(TAB_DEFS[k].label)).join(' · '))}${row('wg-edit', 'layout-dashboard', t('Home widgets'), t('What Home shows'))}${row('gallery', 'sparkles', t('Design gallery'), t('Designs by others, or publish yours'))}</div>`,
+    notify: () => '',
+    logins: () => `${title('key-round', t('Accounts & logins'))}
+      <div class="card">${row('me', 'user-round', t('Lessn account'), meInfo().sub)}${row('profiles', 'calendar-days', 'WebUntis', `${S.account?.username || ''} · ${S.account?.schoolName || S.account?.school || ''}`)}${row('setup-iserv', 'school', 'IServ', store.iserv()?.host || t('Not set up'))}${row('setup-ai', 'sparkles', t('AI helper'), aiReady() ? `${aiConfig().p.name} · ${aiConfig().model}` : t('Not set up'))}${serverUrl() ? row('cls-open', 'users', t('Class sharing'), t('Homework and tests with your class')) : ''}</div>
+      <div class="card"><button class="row danger" data-act="logout"><span class="row-ic">${icon('log-out')}</span><span class="row-text"><b>${esc(t('Sign out of WebUntis'))}</b></span></button></div>`,
+    school: () => `${title('calendar-days', t('Timetable'))}
+      <div class="card">${dd(t('Days per week'), 'weekDays', [['auto', t('Auto')], ['5', '5'], ['6', '6'], ['7', '7']], s.weekDays)}${toggle('autoRefresh', t('Refresh on open'), t('Update when you return to the app'))}</div>
+      <div class="card">${row('holidays', 'sun', t('Holidays'))}${row('browse', 'users', t('Other timetables'), t('Teachers, rooms, other classes'))}${row('directions', 'navigation', t('Directions to school'))}${row('nav-links', 'link', t('Calendar apps'), t('Google Calendar, Outlook, iCal'))}</div>`,
+    data: () => `${title('database', t('Data & updates'))}
+      <div class="card"><div class="row static"><span class="row-ic">${icon('download')}</span><span class="row-text"><b>${esc(t('{n} weeks saved for offline use', { n: off.weeks }))}</b><small>${off.at ? esc(t('Updated {d}', { d: `${relDay(new Date(off.at))}` })) : ''}</small></span></div>
+        ${row('refresh-all', 'refresh-cw', t('Refresh everything'))}${row('clear-cache', 'trash-2', t('Clear offline data'))}</div>
+      <div class="card">${serverUrl() ? `<div class="row static"><span class="row-ic">${icon('server')}</span><span class="row-text"><b>${esc(t('Lessn server'))}</b><small>${esc(srvOn() ? t('Connected') : t('Offline'))}</small></span></div>` : ''}${serverUrl() && platform() !== 'web' ? row('srv-check-update', 'download', t('Check for updates'), `Lessn ${VERSION}`) : ''}</div>`,
+  };
+  if (g === 'notify') { closeSheet(true); openNotifSettings(); return; }
+  if (!body[g]) return;
+  openSheet(body[g]);
 }
 
 // ---------------------------------------------------------------- Grades
@@ -553,23 +571,23 @@ export function openCustomize() {
 export function customizeLookHtml() {
     const st = S.settings;
     const subjects = knownSubjects();
-    const cur = st.theme === 'system' ? 'auto' : st.theme;
-    return `<div class="section-title">${esc(t('Theme'))}</div>
+    const mode = st.mode || 'auto';
+    return `<div class="section-title">${esc(t('Mode'))}</div>
+    <div class="mode-seg">${MODES.map(([id, label, ic]) => `<button class="${mode === id ? 'on' : ''}" data-act="set" data-key="mode" data-val="${id}">${icon(ic)}<span>${esc(t(label))}</span></button>`).join('')}</div>
+    <div class="section-title">${esc(t('Theme'))}</div>
+    <div class="theme-grid">${STYLES.map(([id, label, , , L, D]) => `<button class="tcard ${st.theme === id ? 'on' : ''}" data-act="set" data-key="theme" data-val="${id}"><span class="tc-art"><i style="--a:${L[0]};--b:${L[1]};--c:${L[2]}"></i><i style="--a:${D[0]};--b:${D[1]};--c:${D[2]}"></i></span><b>${esc(t(label))}</b></button>`).join('')}</div>
     <div class="card">
-      <div class="theme-preview"><span class="tp tp-${cur}"><i></i><i></i><i></i></span></div>
-      ${dd(t('Theme'), 'theme', THEMES.map(([id, label]) => [id, t(label)]), cur, { ic: 'palette' })}
       ${dd(t('Font'), 'font', FONTS.map(([id, label]) => [id, t(label)]), st.font || 'theme', { ic: 'type' })}
-    </div>
-    <div class="section-title">${esc(t('Appearance'))}</div>
-    <div class="card">
       <div class="row static"><span class="row-text"><b>${esc(t('Accent color'))}</b></span></div>
       <div class="row-pad swatches">${ACCENTS.map((c) => `<button class="sw ${st.accent === c ? 'on' : ''}" style="--c:${c}" data-act="set" data-key="accent" data-val="${c}" aria-label="${c}"></button>`).join('')}
         <label class="sw custom" style="--c:${st.accent}">${icon('pencil')}<input type="color" data-key="accent" value="${esc(st.accent)}"></label></div>
-      <div class="row static"><span class="row-text"><b>${esc(t('Corner roundness'))}</b><small id="v-radius">${st.radius}px</small></span></div>
-      <div class="row-pad"><input type="range" min="0" max="28" step="1" value="${st.radius}" data-key="radius"></div>
       <div class="row static"><span class="row-text"><b>${esc(t('Text size'))}</b><small id="v-fontScale">${Math.round(st.fontScale * 100)}%</small></span></div>
       <div class="row-pad"><input type="range" min="0.85" max="1.25" step="0.05" value="${st.fontScale}" data-key="fontScale"></div>
-
+    </div>
+    <details class="more-opts"><summary>${icon('sliders-horizontal')}${esc(t('More options'))}${icon('chevron-down', 'mo-chev')}</summary>
+    <div class="card">
+      <div class="row static"><span class="row-text"><b>${esc(t('Corner roundness'))}</b><small id="v-radius">${st.radius}px</small></span></div>
+      <div class="row-pad"><input type="range" min="0" max="28" step="1" value="${st.radius}" data-key="radius"></div>
       ${dd(t('Density'), 'density', [['comfortable', t('Comfortable')], ['compact', t('Compact')]], st.density)}
       ${dd(t('Lesson colors'), 'colorMode', [['subject', t('Per subject')], ['accent', t('Accent')], ['mono', t('Neutral')]], st.colorMode)}
       ${toggle('animations', t('Animations'))}
@@ -606,6 +624,7 @@ export function customizeLookHtml() {
         <div class="subj-text"><small>${esc(k)}</small><input class="field" data-subj-name="${esc(k)}" placeholder="${esc(long)}" value="${esc(st.subjectNames[k] || '')}"></div>
         ${st.subjectColors[k] || st.subjectNames[k] ? `<button class="icon-btn" data-act="subj-reset" data-k="${esc(k)}" aria-label="Reset">${icon('rotate-ccw')}</button>` : ''}
       </div>`).join('')}</div>` : `<p class="hint">${esc(t('Subjects appear here once your timetable has loaded.'))}</p>`}
+    </details>
 `;
 }
 

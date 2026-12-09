@@ -15,7 +15,7 @@ const js = await esbuild.build({ entryPoints: [path.join(www, 'js', 'app.js')], 
 const shim = fs.readFileSync(path.join(www, 'js', 'web-shim.js'), 'utf8');
 const dataUri = (file, mime) => `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
 const inlineFonts = (css) => css.replace(/url\(\.\.\/fonts\/([^)]+)\)/g, (_, f) => `url(${dataUri(path.join(www, 'fonts', f), 'font/woff2')})`);
-const css = inlineFonts(fs.readFileSync(path.join(www, 'css', 'fonts.css'), 'utf8')) + '\n' + fs.readFileSync(path.join(www, 'css', 'app.css'), 'utf8');
+const css = inlineFonts(fs.readFileSync(path.join(www, 'css', 'fonts.css'), 'utf8')) + '\n' + fs.readFileSync(path.join(www, 'css', 'app.css'), 'utf8') + '\n' + inlineFonts(fs.readFileSync(path.join(www, 'css', 'katex.css'), 'utf8'));
 const icon = dataUri(path.join(www, 'icon.png'), 'image/png');
 const code = js.outputFiles[0].text.replace(/"icon\.png"/g, JSON.stringify(icon)).replace(/<\/script/gi, '<\\/script');
 
@@ -33,7 +33,7 @@ const html = `<!doctype html>
 <style>${css}</style>
 </head>
 <body>
-<script>${shim}</script>
+<script>window.__lessnKatexCss=1;${shim}</script>
 <script>${code}</script>
 </body>
 </html>

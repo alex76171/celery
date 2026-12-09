@@ -46,7 +46,7 @@ export function menuLayout() {
 }
 
 // ------------------------------------------------------------ .gui files
-const LOOK_KEYS = ['theme', 'accent', 'font', 'radius', 'fontScale', 'density', 'colorMode', 'animations', 'iconAnim', 'bgStyle', 'cardStyle', 'headerSize', 'navStyle', 'navLabels', 'menuStyle', 'appTitle',
+const LOOK_KEYS = ['theme', 'mode', 'accent', 'font', 'radius', 'fontScale', 'density', 'colorMode', 'animations', 'iconAnim', 'bgStyle', 'cardStyle', 'headerSize', 'navStyle', 'navLabels', 'menuStyle', 'appTitle',
   'mergeDoubles', 'hideCancelled', 'showRoom', 'showTeacher', 'showBreaks', 'showPeriodNumbers', 'showNowLine', 'showCountdown', 'subjectShortInGrid', 'subjectLongNames', 'msgTheme', 'msgWallpaper', 'msgBubble', 'msgFont'];
 export function makeGui(kind = 'gui', name = 'My design') {
   const s = S.settings;

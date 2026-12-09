@@ -5,7 +5,7 @@ import { pad, toUntisDate, fromUntisDate } from './api.js';
 import { store } from './store.js';
 
 export { pad, toUntisDate, fromUntisDate, store };
-export const VERSION = '5.4.1';
+export const VERSION = '5.5.0';
 
 // ---------------------------------------------------------------- basics
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -88,8 +88,18 @@ export function inDays(d) {
   if (n === -1) return t('yesterday');
   return t('{n} days ago', { n: -n });
 }
-S.day = startOfDay(new Date());
-S.week = mondayOf(new Date());
+/** The day Lessn opens on: today, or on a weekend next Monday (so you see next week's plan). */
+export function schoolDay() {
+  const d = startOfDay(new Date());
+  const wd = d.getDay();
+  const days = String(S.settings.weekDays || 'auto');
+  if (wd === 0 && days !== '7') return addDays(d, 1);
+  if (wd === 6 && days !== '6' && days !== '7') return addDays(d, 2);
+  return d;
+}
+export const isWeekendSkip = () => !sameDay(schoolDay(), new Date());
+S.day = schoolDay();
+S.week = mondayOf(S.day);
 
 // ---------------------------------------------------------------- subjects & colors
 export const PALETTE = ['#4f6bff', '#e5484d', '#30a46c', '#f76b15', '#8e4ec6', '#12a594', '#d6409f', '#e2a300', '#0090ff', '#7c66dc', '#46a758', '#e54666', '#00a2c7', '#a18072', '#5b5bd6', '#ca5a2d'];
@@ -136,17 +146,47 @@ export function toast(msg, kind = '') {
 }
 
 // ---------------------------------------------------------------- theme
-export const THEMES = [
-  ['auto', 'Auto'], ['lessn-light', 'Lessn'], ['lessn-dark', 'Lessn Dark'], ['material-light', 'Material Light'], ['material-dark', 'Material Dark'],
-  ['glass-light', 'Liquid Glass Light'], ['glass-dark', 'Liquid Glass Dark'], ['amoled', 'Black'],
-  ['oneui-light', 'One UI Light'], ['oneui-dark', 'One UI Dark'],
-  ['windows-light', 'Windows 11 Light'], ['windows-dark', 'Windows 11 Dark'], ['ios-light', 'iOS Light'], ['ios-dark', 'iOS Dark'],
-  ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['forest', 'Forest'], ['paper', 'Paper'], ['neon', 'Neon'], ['pastel', 'Pastel'],
-  ['nord', 'Nord'], ['dracula', 'Dracula'], ['latte', 'Catppuccin Latte'], ['mocha', 'Catppuccin Mocha'], ['rosepine', 'Rosé Pine'],
-  ['solarized', 'Solarized'], ['mint', 'Mint'], ['lavender', 'Lavender'], ['contrast', 'High contrast'],
+// A theme has a light and a dark look; the mode (auto / light / dark / midnight) picks which one.
+// [id, name, light variant, dark variant, preview colors light, preview colors dark]
+export const STYLES = [
+  ['lessn', 'Lessn', 'lessn-light', 'lessn-dark', ['#f6f4fb', '#6d4aff', '#ff3d7f'], ['#0e0c14', '#9d86ff', '#ff6b9a']],
+  ['mono', 'Mono', 'mono-light', 'mono-dark', ['#fafafa', '#111111', '#a3a3a3'], ['#0a0a0a', '#fafafa', '#525252']],
+  ['sakura', 'Sakura', 'sakura-light', 'sakura-dark', ['#fff5f7', '#e2557f', '#ffb4c8'], ['#1a1014', '#ff8fb1', '#7a3048']],
+  ['glass', 'Liquid Glass', 'glass-light', 'glass-dark', ['#eef1f8', '#7aa2ff', '#ffb4d9'], ['#07080d', '#8ea6ff', '#7a1f5c']],
+  ['material', 'Material', 'material-light', 'material-dark', ['#f6f7fa', '#4f6bff', '#dfe3f0'], ['#0f1015', '#8ea0ff', '#22242c']],
+  ['oneui', 'One UI', 'oneui-light', 'oneui-dark', ['#f4f4f6', '#3e91ff', '#e2e2e8'], ['#000000', '#5ea8ff', '#1c1c1e']],
+  ['ios', 'iOS', 'ios-light', 'ios-dark', ['#f2f2f7', '#007aff', '#ffffff'], ['#000000', '#0a84ff', '#1c1c1e']],
+  ['windows', 'Windows 11', 'windows-light', 'windows-dark', ['#f3f3f3', '#0067c0', '#ffffff'], ['#202020', '#4cc2ff', '#2b2b2b']],
+  ['catppuccin', 'Catppuccin', 'latte', 'mocha', ['#eff1f5', '#8839ef', '#dce0e8'], ['#1e1e2e', '#cba6f7', '#313244']],
+  ['nature', 'Forest', 'mint', 'forest', ['#f0faf5', '#12a594', '#c9eedf'], ['#0f1a14', '#4ade80', '#1d2d24']],
+  ['sea', 'Sunset & Ocean', 'sunset', 'ocean', ['#fff4ec', '#f97316', '#ffd7b8'], ['#06182a', '#38bdf8', '#0d2a44']],
+  ['nordic', 'Nordic', 'solarized', 'nord', ['#fdf6e3', '#268bd2', '#eee8d5'], ['#2e3440', '#88c0d0', '#3b4252']],
+  ['rose', 'Lavender & Rosé', 'lavender', 'rosepine', ['#f5f2ff', '#8e4ec6', '#e6dcff'], ['#191724', '#ebbcba', '#26233a']],
+  ['candy', 'Pastel & Dracula', 'pastel', 'dracula', ['#fdf7ff', '#d6409f', '#ffe1f3'], ['#282a36', '#bd93f9', '#44475a']],
+  ['retro', 'Paper & Neon', 'paper', 'neon', ['#f7f1e3', '#9a3412', '#e9dcc0'], ['#0b0614', '#e879f9', '#1d0f33']],
+  ['contrast', 'High contrast', 'contrast-light', 'contrast', ['#ffffff', '#0000cc', '#000000'], ['#000000', '#ffff00', '#ffffff']],
 ];
+export const MODES = [['auto', 'Auto', 'sun-moon'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['midnight', 'Midnight', 'moon-star']];
+export const THEMES = STYLES.map(([id, name]) => [id, name]);
+/** Old single-variant theme ids (and .gui files) -> { theme: style, mode }. */
+export function normalizeTheme(o) {
+  const th = o.theme;
+  if (STYLES.some((x) => x[0] === th)) return o;
+  if (!th || th === 'auto' || th === 'system') return { ...o, theme: 'lessn', mode: o.mode || 'auto' };
+  if (th === 'amoled') return { ...o, theme: 'material', mode: 'midnight' };
+  if (th === 'light' || th === 'dark') return { ...o, theme: 'material', mode: th };
+  const st = STYLES.find((x) => x[2] === th || x[3] === th);
+  if (!st) return { ...o, theme: 'lessn', mode: o.mode || 'auto' };
+  return { ...o, theme: st[0], mode: o.mode && o.mode !== 'auto' ? o.mode : (st[2] === th ? 'light' : 'dark') };
+}
+export const isMidnight = () => S.settings.mode === 'midnight';
 // family = surface style, motion = how screens animate in, font = default font of the theme
 const THEME_META = {
+  'mono-light': { family: 'mono', motion: 'fade', font: 'inter' },
+  'mono-dark': { family: 'mono', motion: 'fade', font: 'inter', dark: true },
+  'sakura-light': { family: 'lessn', motion: 'bloom', font: 'nunito' },
+  'sakura-dark': { family: 'lessn', motion: 'bloom', font: 'nunito', dark: true },
+  'contrast-light': { family: 'material', motion: 'fade', font: 'atkinson' },
   'lessn-light': { family: 'lessn', motion: 'spring', font: 'jakarta' },
   'lessn-dark': { family: 'lessn', motion: 'spring', font: 'jakarta', dark: true },
   'material-light': { family: 'material', motion: 'slide', font: 'system' },
@@ -185,17 +225,22 @@ export const FONTS = [
 ];
 const LEGACY = { system: 'auto', light: 'material-light', dark: 'material-dark' };
 export function currentTheme() {
-  const th = LEGACY[S.settings.theme] || S.settings.theme;
-  if (th === 'auto' || !THEME_META[th]) return matchMedia('(prefers-color-scheme: dark)').matches ? 'lessn-dark' : 'lessn-light';
-  return th;
+  const st = STYLES.find((x) => x[0] === S.settings.theme) || STYLES[0];
+  const mode = S.settings.mode || 'auto';
+  const dark = mode === 'dark' || mode === 'midnight' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const id = dark ? st[3] : st[2];
+  return THEME_META[id] ? id : dark ? 'lessn-dark' : 'lessn-light';
 }
 export const themeMeta = () => THEME_META[currentTheme()];
 export const isDark = () => !!themeMeta().dark;
 export function applyTheme() {
   const s = S.settings;
+  // older versions stored one theme per light/dark look: turn it into theme + mode
+  if (!STYLES.some((x) => x[0] === s.theme)) { Object.assign(s, normalizeTheme(s)); try { store.saveSettings(s); } catch { /* starting */ } }
   const root = document.documentElement;
   const theme = currentTheme();
   root.dataset.theme = theme;
+  root.dataset.midnight = isDark() && S.settings.mode === 'midnight' ? '1' : '0';
   const meta = themeMeta();
   root.dataset.family = meta.family;
   root.dataset.motion = meta.motion;

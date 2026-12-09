@@ -43,6 +43,7 @@ export const DEFAULTS = {
   aiTitles: true,
   aiHolidayNames: true,
   aiKnowsSchedule: true,
+  aiAutoDo: true,
   aiSeesChats: true,
   pcSyncSecrets: true,
   ai_chat: '',
@@ -65,7 +66,8 @@ export const DEFAULTS = {
   msgTheme: 'whatsapp', msgWallpaper: 'doodle', msgBubble: 'tail', msgFont: 'normal', msgEnter: true,
   msgNotify: true, msgInstant: true, msgBanner: true, msgSound: true,
   layout: {}, // per tab: { home: [{id,on}], tasks: {...}, exams: {...}, menu: {...} }
-  theme: 'auto', // auto | material-light | material-dark | glass-light | glass-dark | amoled
+  theme: 'lessn', // a style from STYLES (core.js)
+  mode: 'auto', // auto | light | dark | midnight
   animations: true,
   accent: '#6d4aff',
   radius: 16,

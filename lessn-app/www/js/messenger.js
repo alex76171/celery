@@ -37,7 +37,7 @@ async function loadMessages(id, before) {
 async function catchUp(id) {
   const list = M.msgs[id] || [];
   const last = list[list.length - 1]?.id || 0;
-  try { const j = await api(`/api/convs/${id}/messages?after=${last}`); for (const m of j.messages) upsertMsg(m); if (S.view === 'msg-room' && M.cur === id) { paintMsgs(); markRead(id); } } catch { /* offline */ }
+  try { const j = await api(`/api/convs/${id}/messages?after=${last}`); if (!j.messages.length) return; for (const m of j.messages) upsertMsg(m); if (S.view === 'msg-room' && M.cur === id) { paintMsgs(); markRead(id); } } catch { /* offline */ }
 }
 function upsertMsg(m) {
   const list = M.msgs[m.conv];
@@ -57,8 +57,28 @@ function ensureLive() {
   M.live = true;
   onLive(onEvent);
   startLive();
+  // safety net: if the live line is down or a proxy holds the events back, look for new messages every few seconds
+  setInterval(() => {
+    if (document.hidden || !signedIn()) return;
+    const st = window.__lessnLive?.().es;
+    const open = st === 1;
+    if (S.view === 'msg-room' && M.cur && M.msgs[M.cur] && (!open || Date.now() - (M.lastEv || 0) > 8000)) catchUp(M.cur);
+    if (S.view === 'msgs' && (!open || Date.now() - (M.lastEv || 0) > 20000) && Date.now() - (M.convsAt || 0) > 15000) { M.convsAt = Date.now(); loadConvsQuiet(); }
+    if (!open) startLive();
+  }, 4000);
+}
+async function loadConvsQuiet() {
+  if (M.loading) return;
+  try {
+    const j = await api('/api/convs');
+    const sig = (l) => (l || []).map((c) => `${c.id}:${c.last?.id || 0}:${c.unread || 0}`).join(',');
+    const changed = sig(j.convs) !== sig(M.convs);
+    M.convs = j.convs; M.me = j.me;
+    if (changed && S.view === 'msgs') render();
+  } catch { /* offline */ }
 }
 function onEvent(ev) {
+  M.lastEv = Date.now();
   switch (ev.type) {
     case 'hello': M.me = ev.me; M.ice = ev.iceServers; break;
     case 'reconnect': if (M.convs) { loadConvs(); if (M.cur && M.msgs[M.cur]) catchUp(M.cur); } flushOutbox(); break;

@@ -1,6 +1,6 @@
 // Main screens: Home (today), Week, Homework, Exams, and the lesson detail sheet.
 import {
-  S, t, esc, icon, fmt, fmtTime, durText, relDay, inDays, sameDay, addDays, mondayOf, daysBetween, nowMin, weekNumber,
+  S, t, esc, icon, fmt, fmtTime, schoolDay, isWeekendSkip, durText, relDay, inDays, sameDay, addDays, mondayOf, daysBetween, nowMin, weekNumber,
   toUntisDate, fromUntisDate, subjKey, subjName, subjLabel, colorFor, PALETTE, hash, store, emptyState, skeleton, badge,
   stagger, openSheet, seg,
 } from './core.js';
@@ -53,6 +53,8 @@ function extraBadges(x) {
 }
 
 // ---------------------------------------------------------------- lesson rows
+/** Lessons that are already over are shown in gray. */
+const isOver = (l) => { const u = toUntisDate(new Date()); return l.date < u || (l.date === u && l.end <= nowMinV()); };
 function lessonCard(l, i) {
   const s = S.settings;
   const color = colorFor(subjKey(l));
@@ -68,7 +70,7 @@ function lessonCard(l, i) {
   const hasSummary = store.summaries().some((x) => x.lessonKey === noteKey(l));
   const info = [l.subst, l.info].filter(Boolean).join(' · ');
   const cancelled = l.code === 'cancelled';
-  return `<button class="lesson ${cancelled ? 'cancelled' : ''} ${extras.exams.length ? 'has-exam' : ''} ${isChanged(l) ? 'changed' : ''} ${l.chainPrev ? 'chain-prev' : ''} ${l.chainNext ? 'chain-next' : ''}" data-act="lesson" data-id="${l.id}" style="--c:${color};--i:${Math.min(i, 14)}">
+  return `<button class="lesson ${isOver(l) ? 'over' : ''} ${cancelled ? 'cancelled' : ''} ${extras.exams.length ? 'has-exam' : ''} ${isChanged(l) ? 'changed' : ''} ${l.chainPrev ? 'chain-prev' : ''} ${l.chainNext ? 'chain-next' : ''}" data-act="lesson" data-id="${l.id}" style="--c:${color};--i:${Math.min(i, 14)}">
     <div class="l-time"><b>${fmtTime(l.start)}</b><span>${fmtTime(l.end)}</span>${p ? `<em>${esc(p)}</em>` : ''}</div>
     <div class="l-bar"></div>
     <div class="l-body">
@@ -231,7 +233,9 @@ function dayStrip() {
 
 export function viewToday() {
   const data = weekData(S.week);
-  const isToday = sameDay(S.day, new Date());
+  // on a weekend Home shows next Monday, with everything else of Home (greeting, widgets …) as usual
+  const isToday = sameDay(S.day, schoolDay());
+  const weekendNote = isWeekendSkip() && isToday ? `<div class="weekend-note">${icon('sun')}<span>${esc(t('Weekend! Here is your plan for {d}.', { d: fmt(S.day, { weekday: 'long', day: 'numeric', month: 'long' }) }))}</span></div>` : '';
   let body;
   const hol = holidayFor(S.day);
   if (!data) body = skeleton(5);
@@ -244,7 +248,7 @@ export function viewToday() {
       holiday: holidayHero(S.day),
       cancelled: cancelled.length ? `<div class="cancel-alert pop">${icon('ban')}<span><b>${esc(cancelled.length === 1 ? t('1 lesson cancelled') : t('{n} lessons cancelled', { n: cancelled.length }))}</b>${esc(cancelled.map((l) => subjName(l, true)).join(', '))}</span></div>` : '',
     };
-    if (isToday) Object.assign(B, { hero: heroBlock(), widgets: widgetsBlock(), now: nowCard(list), ...homeBlocks(), news: newsCards(), messages: msgHomeBlock(), class: classHomeBlock(), exams: upcomingExams() });
+    if (isToday) Object.assign(B, { hero: heroBlock(), widgets: widgetsBlock(), now: isWeekendSkip() ? '' : nowCard(list), ...homeBlocks(), news: newsCards(), messages: msgHomeBlock(), class: classHomeBlock(), exams: upcomingExams() });
     if (!list.length) {
       B.lessons = hol ? '' : emptyState('coffee', t('No lessons'), t('Nothing scheduled for this day.'));
     } else {
@@ -259,7 +263,7 @@ export function viewToday() {
     body = order.filter((b) => (isToday ? b.on : ['holiday', 'cancelled', 'lessons'].includes(b.id) && (b.on || b.id === 'lessons'))).map((b) => B[b.id] || '').join('');
     if (isToday && !order.find((b) => b.id === 'lessons')?.on) body += '';
   }
-  return `${dayStrip()}<div class="pad swipe-area">${body}</div>`;
+  return `${dayStrip()}<div class="pad swipe-area">${typeof weekendNote === 'string' ? weekendNote : ''}${body}</div>`;
 }
 
 // ---------------------------------------------------------------- Week grid
@@ -343,7 +347,7 @@ export function viewWeek() {
       else if (l.replaces?.length && h > 34) lines.push(`<span class="chg-l">${esc(t('Substitution'))}</span>`);
       else if (s.showRoom && l.rooms.length && h > 34) lines.push(`<span>${roomText(l)}</span>`);
       if (s.showTeacher && l.teachers.length && h > 52 && l.code !== 'cancelled') lines.push(`<span>${placeText(l.teachers)}</span>`);
-      return `<button class="blk ${l.code === 'cancelled' ? 'cancelled' : ''} ${isChanged(l) ? 'changed' : ''} ${l.type === 'ex' || ex.exams.length ? 'is-exam' : ''} ${l.chainPrev ? 'chain-prev' : ''} ${l.chainNext ? 'chain-next' : ''}" data-act="lesson" data-id="${l.id}"
+      return `<button class="blk ${isOver(l) ? 'over' : ''} ${l.code === 'cancelled' ? 'cancelled' : ''} ${isChanged(l) ? 'changed' : ''} ${l.type === 'ex' || ex.exams.length ? 'is-exam' : ''} ${l.chainPrev ? 'chain-prev' : ''} ${l.chainNext ? 'chain-next' : ''}" data-act="lesson" data-id="${l.id}"
         style="--c:${color};--i:${Math.min(bi++, 30)};top:${top}px;height:${h}px;left:calc(${(l._col / l._n) * 100}% + 2px);width:calc(${100 / l._n}% - 4px)">
         <b>${l.code === 'cancelled' ? icon('ban', 'mini') : ''}${esc(name)}</b>${lines.join('')}${marks ? `<span class="mks">${marks}</span>` : ''}</button>`;
     }).join('');
@@ -376,7 +380,7 @@ function weekList(days, data) {
         <span class="wl-sum"><b>${esc(fmt(d, { weekday: 'long' }))}</b><small>${hol && !list.length ? esc(hol.name) : real.length ? `${esc(real.length === 1 ? t('1 lesson') : t('{n} lessons', { n: real.length }))} · ${fmtTime(real[0].start)}–${fmtTime(Math.max(...real.map((l) => l.end)))}` : esc(t('No lessons'))}</small></span>
         ${cancelled ? `<span class="badge bad">${icon('ban')}${cancelled}</span>` : ''}${hol ? `<span class="badge warn">${icon('sun')}</span>` : ''}${icon('chevron-right', 'row-chev')}
       </button>
-      ${list.length ? `<div class="wl-lessons">${list.map((l) => `<button class="wl-l ${l.code === 'cancelled' ? 'cancelled' : ''} ${isChanged(l) && l.code !== 'cancelled' ? 'changed' : ''}" data-act="lesson" data-id="${l.id}" style="--c:${colorFor(subjKey(l))}">
+      ${list.length ? `<div class="wl-lessons">${list.map((l) => `<button class="wl-l ${isOver(l) ? 'over' : ''} ${l.code === 'cancelled' ? 'cancelled' : ''} ${isChanged(l) && l.code !== 'cancelled' ? 'changed' : ''}" data-act="lesson" data-id="${l.id}" style="--c:${colorFor(subjKey(l))}">
         <span class="wl-t">${fmtTime(l.start)}</span><i class="wl-bar"></i>
         <span class="wl-n">${esc(subjName(l))}${l.units > 1 ? ` <em>×${l.units}</em>` : ''}${(() => { const ex = lessonExtras(l); return `${ex.exams.length ? `<b class="wl-mk ex">${icon('graduation-cap')}${esc(t('Exam'))}</b>` : ''}${ex.open.length ? `<b class="wl-mk hw">${icon('clipboard-list')}</b>` : ''}`; })()}</span>
         <span class="wl-r">${l.code === 'cancelled' ? `<b class="bad">${esc(t('Cancelled'))}</b>` : l.replaces?.length ? `<b class="chg">${esc(t('Substitution'))}</b>` : roomText(l)}</span>

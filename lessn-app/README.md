@@ -4,12 +4,23 @@ Lessn is an unofficial Android and Windows app for WebUntis. It shows your timet
 
 ## Install the APK (easy way)
 
-1. Copy `Lessn-5.4.1.apk` to your phone, or download it from GitHub on the phone.
+1. Copy `Lessn-5.5.0.apk` to your phone, or download it from GitHub on the phone.
 2. Tap it and allow installs from this source. If Play Protect warns, tap **More details → Install anyway**.
 3. If 1.0 is already installed, this installs over it and keeps your data.
 4. Open **Lessn**. Search for your school on the first screen, then sign in on the second.
 
 If the search can't find your school, tap **Enter the server manually** and type the server (e.g. `nessa.webuntis.com`, or paste the full URL) and the school login name (the `school=` value in that URL).
+
+## What's new in 5.5
+
+- **Your account everywhere:** your avatar sits in the top right corner of every tab; tap it for your Lessn account. The menu starts with your account card.
+- **Simpler menu:** your places as tiles, and all settings in five groups (Appearance, Notifications, Accounts & logins, Timetable, Data & updates). Rarely used options are under "More options".
+- **Themes + mode:** pick a theme (Lessn, Mono, Sakura, Liquid Glass, Material, One UI, iOS, Windows 11, Catppuccin, Forest, …) and then Auto, Light, Dark or Midnight (true black for OLED screens).
+- **Tablet layout:** hold a tablet sideways and Lessn switches to the big layout with a sidebar.
+- **Past lessons turn gray**, and on the weekend Home and the timetable show next week's plan.
+- **AI math:** formulas in AI answers are shown as real formulas (works offline).
+- **AI does things for you:** "put in a math test on Friday" adds it right away, with an Undo button. Works for tests, homework, events, notes and flashcards. Can be turned off in the AI settings.
+- **Live chats:** IServ messenger and Lessn chats update live; if the live connection drops they keep checking every few seconds.
 
 ## What's new in 5.4
 
@@ -131,7 +142,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn in the browser
 
-`lessn-web/Lessn-Web-5.4.1.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
+`lessn-web/Lessn-Web-5.5.0.zip` (or just `lessn-web/Lessn.html`) is the same app as one HTML file.
 - **Double-click `Lessn.html`**: runs in any browser (AI, calendar, themes…). Browsers block the WebUntis/IServ login when the file is opened directly.
 - **With the school login**: install [Node.js](https://nodejs.org), unzip, then start `start-windows.bat` (Windows) or `./start.sh` (Mac/Linux). Lessn opens at `http://localhost:8080`; phones in the same Wi-Fi can use the address shown in the window. The little server only passes requests on to your school (each browser gets its own login session) and stores nothing.
 - Not in the browser: recording, notifications while the tab is closed, Do Not Disturb, attendance check, IServ files, PC link.
@@ -139,7 +150,7 @@ If the search can't find your school, tap **Enter the server manually** and type
 
 ## Lessn for Windows
 
-The installer is `lessn-desktop/Lessn-Setup-5.4.1.exe` (download it from GitHub on the PC).
+The installer is `lessn-desktop/Lessn-Setup-5.5.0.exe` (download it from GitHub on the PC).
 
 1. Run it. Windows SmartScreen may warn because the installer is not signed: click **More info → Run anyway**.
 2. Choose the folder and options: desktop shortcut, **Start with Windows (in the tray)** and **Allow phones in your network (firewall)** (asks for admin rights once; without it Windows asks the first time your phone connects — choose *Private networks*).

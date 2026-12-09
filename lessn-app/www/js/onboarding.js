@@ -1,5 +1,5 @@
 // Setup after the first login: AI key, then IServ (with automatic server detection).
-import { S, t, $, esc, icon, store, openSheet, closeSheet, rerenderSheet, toast, dd, formSelect, toggle, stagger, openMenu, FONTS } from './core.js';
+import { S, t, $, esc, icon, store, openSheet, closeSheet, rerenderSheet, toast, dd, formSelect, toggle, stagger, openMenu, FONTS, STYLES, MODES } from './core.js';
 import { TAB_DEFS } from './assist.js';
 import { PROVIDERS, listModels, catalog, priceOf, complete, linkedAIs, aiFor, aiConfig } from './ai.js';
 import { native, hasNative } from './native.js';
@@ -328,7 +328,8 @@ function wizardHtml() {
   }
   if (id === 'look') {
     return `<div class="setup wz">${bar}<div class="setup-orb">${icon('palette')}</div><h2>${esc(t('Make it yours'))}</h2><p>${esc(t('Pick a look and a color. Later you can change every detail in Menu → Customize, even per tab.'))}</p>
-      <div class="wz-themes">${QUICK_THEMES.map(([tid, name, bg, ac]) => `<button class="wz-theme ${s.theme === tid ? 'on' : ''}" data-act="wz-theme" data-v="${tid}" style="--tb:${bg};--ta:${ac}"><span class="tc-prev"><i></i><i></i><i></i></span><b>${esc(t(name))}</b></button>`).join('')}</div>
+      <div class="mode-seg">${MODES.map(([id, label, ic]) => `<button class="${(s.mode || 'auto') === id ? 'on' : ''}" data-act="wz-mode" data-v="${id}">${icon(ic)}<span>${esc(t(label))}</span></button>`).join('')}</div>
+      <div class="theme-grid">${STYLES.slice(0, 9).map(([id, label, , , L, D]) => `<button class="tcard ${s.theme === id ? 'on' : ''}" data-act="wz-theme" data-v="${id}"><span class="tc-art"><i style="--a:${L[0]};--b:${L[1]};--c:${L[2]}"></i><i style="--a:${D[0]};--b:${D[1]};--c:${D[2]}"></i></span><b>${esc(t(label))}</b></button>`).join('')}</div>
       <label class="lbl">${esc(t('Accent color'))}</label>
       <div class="accent-row">${ACCENTS.map((c) => `<button class="acc ${s.accent === c ? 'on' : ''}" data-act="wz-accent" data-v="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</div>
       <div class="card">${dd(t('Font'), 'font', FONTS.map(([k, l]) => [k, t(l)]), s.font || 'theme', { ic: 'type' })}${dd(t('Text size'), 'fontScale', [['0.9', t('Small')], ['1', t('Normal')], ['1.1', t('Large')], ['1.2', t('Extra large')]], String(s.fontScale), { ic: 'a-large-small' })}${toggle('animations', t('Animations'), t('Smooth movements between screens'))}</div>
@@ -386,6 +387,7 @@ export async function wizardAct(act, v) {
   const s = S.settings;
   if (!WZ.W) WZ.W = await import('./widgets.js').catch(() => null);
   if (act === 'wz-theme') { s.theme = v; store.saveSettings(s); applyThemeNow(); }
+  if (act === 'wz-mode') { s.mode = v; store.saveSettings(s); applyThemeNow(); }
   if (act === 'wz-accent') { s.accent = v; store.saveSettings(s); applyThemeNow(); }
   if (act === 'wz-acc-mode') { WZ.acc.mode = v; WZ.acc.error = ''; }
   if (act === 'wz-acc-go') { await wizAccount(); }
@@ -464,7 +466,8 @@ export function viewAISettings() {
     <div class="card"${stagger(3)}>${toggle('aiFallback', t('Backup AI'), t('If an AI fails (limit reached, no credit), ask the next linked AI automatically'))}</div>` : ''}
     <div class="section-title">${icon('shield-check')}${esc(t('What the AI knows'))}</div>
     <div class="card"${stagger(4)}>
-      ${toggle('aiKnowsSchedule', t('Everything in Lessn'), t('Timetable, homework, tests (also which already happened), grades, absences, calendar, notes, study plans and lesson summaries. The AI can also add homework, tests and events for you; you confirm each one.'))}
+      ${toggle('aiKnowsSchedule', t('Everything in Lessn'), t('Timetable, homework, tests (also which already happened), grades, absences, calendar, notes, study plans and lesson summaries. The AI can also add homework, tests and events for you.'))}
+      ${S.settings.aiKnowsSchedule !== false ? toggle('aiAutoDo', t('Let the AI do it right away'), t('When you ask it to add a test, homework or a note, it is added at once. You can undo it in the chat. Messages are always sent only after you tap.')) : ''}
       ${S.settings.aiKnowsSchedule !== false ? toggle('aiSeesChats', t('Also my chats'), t('Names and the last message of your recent Lessn chats, so it can help you reply. Muted chats are left out.')) : ''}
     </div>
   </div>`;

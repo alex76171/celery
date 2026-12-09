@@ -1,7 +1,7 @@
 // App shell: navigation, rendering, gestures, events and startup.
 import './sync.js';
 import {
-  S, t, $, $$, esc, icon, fmt, relDay, weekNumber, sameDay, startOfDay, addDays, mondayOf, toUntisDate, fromUntisDate, pad,
+  S, t, $, $$, esc, icon, fmt, relDay, schoolDay, weekNumber, sameDay, startOfDay, addDays, mondayOf, toUntisDate, fromUntisDate, pad,
   store, applyTheme, syncBars, subjLabel, ddHandlers, uiConfirm, uiPrompt, closeMenu, closeDialog, toast, plugin, safe, closeSheet, sheetState, rerenderSheet, bindLongPress, bindRipple,
 } from './core.js';
 import { Untis } from './api.js';
@@ -39,6 +39,7 @@ import { BLOCKS } from './rich.js';
 window.__lessnAssist = A;
 window.__lessnActionCard = AX.actionCard;
 window.__lessnApps = APPS.APPS;
+window.__lessnSrvAccount = () => SRV.account();
 window.__lessnSrvMe = () => SRV.account()?.me?.name;
 window.__lessnViews = { allExams };
 window.__lessnMessenger = MSG._messengerState;
@@ -63,7 +64,7 @@ const SUBVIEWS = new Proxy({}, { get: (_, v) => (typeof v === 'string' && !isRoo
 const ORDER = ['today', 'week', 'calendar', 'tasks', 'exams', 'ai', 'ai-chat', 'more', 'grades', 'iserv', 'attendance', 'recorder', 'is-chat', 'is-mail', 'is-files', 'is-cal', 'is-notes', 'is-tasks', 'is-room', 'ai-settings', 'pc', 'links', 'msgs', 'msg-room', 'customize'];
 
 // ---------------------------------------------------------------- shell
-const navHtml = () => { const list = tabList(); const mid = Math.ceil(list.length / 2); return `<nav class="tabs">${isDesktop() ? `<div class="side-brand"><img src="icon.png" alt=""><b>Lessn</b></div>` : ''}<span class="tab-ind" id="tab-ind"></span>${list.map((x, i) => `<button data-act="tab" data-view="${x.id}" id="tab-${x.id}" style="order:${i < mid ? i : i + 1}">${icon(x.icon)}<span>${esc(t(x.label))}</span></button>`).join('')}${isDesktop() ? '' : `<button class="dock-add" data-act="quick-add" style="order:${mid}" aria-label="${esc(t('Quick add'))}">${icon('plus')}</button>`}</nav>`; };
+const navHtml = () => { const list = tabList(); const mid = Math.ceil(list.length / 2); return `<nav class="tabs">${isDesktop() || document.documentElement.classList.contains("tablet") ? `<div class="side-brand"><img src="icon.png" alt=""><b>Lessn</b></div>` : ''}<span class="tab-ind" id="tab-ind"></span>${list.map((x, i) => `<button data-act="tab" data-view="${x.id}" id="tab-${x.id}" style="order:${i < mid ? i : i + 1}">${icon(x.icon)}<span>${esc(t(x.label))}</span></button>`).join('')}${isDesktop() ? '' : `<button class="dock-add" data-act="quick-add" style="order:${mid}" aria-label="${esc(t('Quick add'))}">${icon('plus')}</button>`}</nav>`; };
 function renderShell() {
   document.body.innerHTML = `
   <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -74,6 +75,7 @@ function renderShell() {
       <div class="top-actions">
         <button class="icon-btn" id="btn-today" data-act="today" aria-label="Today" hidden>${icon('calendar')}</button>
         <button class="icon-btn" id="btn-refresh" data-act="refresh" aria-label="Refresh">${icon('refresh-cw')}</button>
+        <button class="me-btn" id="btn-me" data-act="me" aria-label="Account"><span></span><i></i></button>
       </div>
     </header>
     <div id="banner"></div>
@@ -119,8 +121,12 @@ export function updateHeader() {
   sub.textContent = S.offline ? t('Offline · showing saved data') : subs[v] || '';
   sub.classList.toggle('off', S.offline);
   $('#btn-refresh').classList.toggle('spin', S.loading > 0);
+  // the account avatar in the top right corner of every tab
+  const me = F.meInfo();
+  const mb = $('#btn-me');
+  if (mb) { mb.querySelector('span').textContent = me.initials; mb.style.setProperty('--c', me.color); mb.classList.toggle('in', me.signedIn); mb.hidden = SUBVIEWS[v] && !isDesktop(); }
   $('#btn-back').hidden = !SUBVIEWS[v];
-  const offToday = (v === 'today' && !sameDay(S.day, new Date())) || (v === 'week' && !sameDay(S.week, mondayOf(new Date())));
+  const offToday = (v === 'today' && !sameDay(S.day, schoolDay())) || (v === 'week' && !sameDay(S.week, mondayOf(schoolDay())));
   $('#btn-today').hidden = !offToday;
   const active = rootOf(v);
   tabList().forEach((x) => $(`#tab-${x.id}`)?.classList.toggle('on', x.id === active));
@@ -204,7 +210,7 @@ function shiftDay(dir) {
 function shiftWeek(dir) {
   S.anim = dir > 0 ? 'left' : 'right';
   S.week = addDays(S.week, 7 * dir);
-  S.day = sameDay(S.week, mondayOf(new Date())) ? startOfDay(new Date()) : S.week;
+  S.day = sameDay(S.week, mondayOf(schoolDay())) ? schoolDay() : S.week;
   render();
   loadWeek(S.week).then(() => loadWeek(addDays(S.week, 7 * dir), { quiet: true }));
 }
@@ -300,6 +306,10 @@ function onClick(e) {
   if ((d.act.startsWith('cls-') || ['hw-share', 'hw-unshare', 'ev-share'].includes(d.act)) && CH.classAction(d.act, d)) return;
   if (d.act.startsWith('wg-') && WG.widgetAction(d.act, d)) return;
   if (d.act === 'quick-add') { HOME.openQuickAdd(); return; }
+  if (d.act === 'me') { closeSheet(true); SRV.openAccount(); return; }
+  if (d.act === 'set-group') { F.openSettingsGroup(d.g); return; }
+  if (d.act === 'cz-open') { closeSheet(true); setView('customize', 'left'); return; }
+  if (d.act === 'nav-links') { closeSheet(true); setView('links', 'left'); return; }
   if (d.act.startsWith('qa-') && HOME.quickAction(d.act)) return;
   if (/^(app|gg|calc|cv|pt|fo|wiki|tr|phet|fc|wb)-/.test(d.act) && APPS.appsAction(d.act, d, el)) return;
   if (d.act === 'ai-action-do') {
@@ -307,7 +317,14 @@ function onClick(e) {
     const card = el.closest('.ai-action');
     if (!b?.action || card?.classList.contains('done')) return;
     el.disabled = true;
-    AX.runAction(b.action).then((msg) => { card?.classList.add('done'); el.textContent = '✓'; toast(msg); }).catch((e) => { el.disabled = false; toast(t(e.message), 'err'); });
+    AX.doAction(b.action).then((msg) => { toast(msg); if (card) card.outerHTML = AX.actionCard(d.id, b.action); }).catch((e) => { el.disabled = false; toast(t(e.message), 'err'); });
+    return;
+  }
+  if (d.act === 'ai-action-undo') {
+    const b = BLOCKS[d.id];
+    const card = el.closest('.ai-action');
+    if (!b?.action) return;
+    AX.undoAction(b.action).then((msg) => { toast(msg); const c2 = document.querySelector(`.ai-action[data-block="${d.id}"]`) || card; if (c2) c2.outerHTML = AX.actionCard(d.id, b.action); }).catch((e) => toast(t(e.message), 'err'));
     return;
   }
   if (d.act === 'fx-goal-edit') { FX.editFocusGoal(); return; }
@@ -320,7 +337,7 @@ function onClick(e) {
     case 'goto-day': S.view = 'today'; setDay(fromUntisDate(Number(d.d)), 'fade'); break;
     case 'week-prev': shiftWeek(-1); break;
     case 'week-next': shiftWeek(1); break;
-    case 'today': S.anim = 'fade'; S.day = startOfDay(new Date()); S.week = mondayOf(S.day); render(); loadWeek(S.week); break;
+    case 'today': S.anim = 'fade'; S.day = schoolDay(); S.week = mondayOf(S.day); render(); loadWeek(S.week); break;
     case 'refresh': refresh(); break;
     case 'lesson': openLesson(Number(d.id)); break;
     case 'close-sheet': closeSheet(); break;
@@ -437,7 +454,7 @@ function onClick(e) {
     case 'ai-unlink': uiConfirm(t('Unlink {name}?', { name: d.name }), { danger: true, ok: t('Unlink') }).then((ok) => { if (ok) unlinkAI(d.p); }); break;
     case 'ai-row': aiRowMenu(el, d.p); break;
     case 'hw-scan': $('#hw-scan')?.click(); break;
-    case 'wz-theme': case 'wz-accent': case 'wz-tab': case 'wz-next': case 'wz-skip': case 'wz-back': case 'wz-acc-mode': case 'wz-acc-go': case 'wz-wg': wizardAct(d.act, d.v); break;
+    case 'wz-theme': case 'wz-mode': case 'wz-accent': case 'wz-tab': case 'wz-next': case 'wz-skip': case 'wz-back': case 'wz-acc-mode': case 'wz-acc-go': case 'wz-wg': wizardAct(d.act, d.v); break;
     case 'ai-free-now': useFreeAI(); break;
     case 'profiles': openProfiles(); break;
     case 'profile-switch': switchProfile(d.id); break;
@@ -607,6 +624,22 @@ function onInput(e) {
 
 // ---------------------------------------------------------------- boot
 let timers = [];
+// ---------------------------------------------------------------- tablet / landscape: the big-screen layout turns on by itself
+const wideNow = () => innerWidth >= 900 || (innerWidth >= 700 && innerWidth > innerHeight * 1.15);
+function checkWide(first = false) {
+  if (isDesktop()) return;
+  const r = document.documentElement;
+  const wide = wideNow();
+  if (!first && wide === r.classList.contains('tablet')) return;
+  r.classList.toggle('tablet', wide);
+  r.classList.toggle('desktop', wide);
+  if (first) return;
+  if ($('nav.tabs')) refreshNav();
+  if (S.api) render();
+}
+checkWide(true);
+let wideTimer;
+addEventListener('resize', () => { clearTimeout(wideTimer); wideTimer = setTimeout(() => checkWide(), 150); });
 export function startApp(api) {
   S.api = api || new Untis(S.account);
   if (!api) Object.assign(S.api, { personType: S.account.personType, personId: S.account.personId, klasseId: S.account.klasseId });
@@ -641,7 +674,7 @@ export function startApp(api) {
 function boot() {
   applyTheme();
   bindRipple();
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (['auto', 'system'].includes(S.settings.theme)) applyTheme(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if ((S.settings.mode || 'auto') === 'auto') applyTheme(); });
   document.addEventListener('click', (e) => { if (S.api) onClick(e); });
   document.addEventListener('input', (e) => { if (S.api) onInput(e); });
   document.addEventListener('change', (e) => { if (S.api && e.target.type === 'color' && sheetState) rerenderSheet(); });
@@ -674,7 +707,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => {
     if (!S.api || document.hidden) return;
     if (S.settings.autoRefresh && Date.now() - S.lastRefresh > 5 * 60000) {
-      if (!sameDay(S.day, new Date()) && S.view === 'today') { S.day = startOfDay(new Date()); S.week = mondayOf(S.day); }
+      if (!sameDay(S.day, schoolDay()) && S.view === 'today') { S.day = schoolDay(); S.week = mondayOf(S.day); }
       refresh();
     }
     if (S.view === 'recorder' || S.view === 'attendance') render();
