@@ -33,6 +33,16 @@ import org.json.JSONObject;
     }
 )
 public class LessnPlugin extends Plugin {
+    /** Background work: an error answers the call instead of closing the app. */
+    private static void safe(PluginCall call, Runnable r) {
+        new Thread(() -> {
+            try { r.run(); } catch (Throwable e) {
+                android.util.Log.e("Lessn", "background", e);
+                if (call != null) { try { call.reject(e.getMessage() == null ? e.toString() : e.getMessage()); } catch (Throwable ignored) { } }
+            }
+        }).start();
+    }
+
 
     @Override
     public void load() {
@@ -166,7 +176,7 @@ public class LessnPlugin extends Plugin {
     @PluginMethod
     public void stopRecording(PluginCall call) {
         RecorderService.stop(getContext());
-        new Thread(() -> {
+        safe(call, () -> {
             for (int i = 0; i < 40 && RecorderService.lastPath == null; i++) {
                 try { Thread.sleep(100); } catch (InterruptedException ignored) { }
             }
@@ -174,7 +184,7 @@ public class LessnPlugin extends Plugin {
             r.put("path", RecorderService.lastPath);
             r.put("duration", RecorderService.lastDuration);
             call.resolve(r);
-        }).start();
+        });
     }
 
     @PluginMethod
@@ -189,7 +199,7 @@ public class LessnPlugin extends Plugin {
 
     @PluginMethod
     public void readFileBase64(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 File f = safeAnyFile(call.getString("path"));
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -205,7 +215,7 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage());
             }
-        }).start();
+        });
     }
 
     @PluginMethod
@@ -257,7 +267,7 @@ public class LessnPlugin extends Plugin {
     /** Signs into IServ natively and hands the session cookies to the WebView cookie store. */
     @PluginMethod
     public void iservLogin(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             String host = call.getString("host");
             IServSession s = new IServSession("https://" + host);
             IServSession.Login l = s.login(call.getString("username"), call.getString("password"));
@@ -273,7 +283,7 @@ public class LessnPlugin extends Plugin {
             r.put("code", l.code);
             r.put("message", l.message);
             call.resolve(r);
-        }).start();
+        });
     }
 
     /** Colors the areas behind the status bar / camera cutout and the navigation bar like the app. */
@@ -312,7 +322,7 @@ public class LessnPlugin extends Plugin {
     // ------------------------------------------------------------ generic binary-safe HTTP
     @PluginMethod
     public void rawRequest(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 String url = call.getString("url");
                 String method = call.getString("method", "GET");
@@ -347,7 +357,7 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "Request failed" : e.getMessage());
             }
-        }).start();
+        });
     }
 
     private static byte[] readStream(java.io.InputStream in) throws java.io.IOException {
@@ -421,7 +431,7 @@ public class LessnPlugin extends Plugin {
     // ------------------------------------------------------------ WebDAV (IServ files)
     @PluginMethod
     public void davRequest(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 java.util.Map<String, String> extra = new java.util.HashMap<>();
                 JSObject h = call.getObject("headers", new JSObject());
@@ -436,12 +446,12 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "WebDAV error" : e.getMessage());
             }
-        }).start();
+        });
     }
 
     @PluginMethod
     public void davList(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 Dav.Result r = Dav.propfind(call.getString("host"), call.getString("path", "/"), call.getString("username"), call.getString("password"));
                 JSObject o = new JSObject();
@@ -451,7 +461,7 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "WebDAV error" : e.getMessage());
             }
-        }).start();
+        });
     }
 
     @PluginMethod
@@ -479,7 +489,7 @@ public class LessnPlugin extends Plugin {
     /** Downloads a URL into the app cache (keeps auth headers / IServ cookies) so it can be previewed or opened. */
     @PluginMethod
     public void fetchFile(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 String url = call.getString("url");
                 String name = call.getString("name", "file").replaceAll("[\\\\/:*?\"<>|]", "_");
@@ -535,7 +545,7 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "Download failed" : e.getMessage());
             }
-        }).start();
+        });
     }
 
     private static String guessMime(String name, String type) {
@@ -552,7 +562,7 @@ public class LessnPlugin extends Plugin {
      */
     @PluginMethod
     public void followRedirects(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 String url = call.getString("url");
                 String stopAt = call.getString("stopAt", "loginToken=");
@@ -598,13 +608,13 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "Request failed" : e.getMessage());
             }
-        }).start();
+        });
     }
 
     // ------------------------------------------------------------ PC link: find Lessn on PCs in the same Wi-Fi
     @PluginMethod
     public void discoverPcs(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             android.net.wifi.WifiManager.MulticastLock lock = null;
             try (java.net.DatagramSocket sock = new java.net.DatagramSocket()) {
                 android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getContext().getApplicationContext().getSystemService(Context.WIFI_SERVICE);
@@ -652,7 +662,7 @@ public class LessnPlugin extends Plugin {
             } finally {
                 if (lock != null && lock.isHeld()) lock.release();
             }
-        }).start();
+        });
     }
 
     // ------------------------------------------------------------ PC link: a phone folder the PC may use (Storage Access Framework)
@@ -705,7 +715,7 @@ public class LessnPlugin extends Plugin {
 
     @PluginMethod
     public void treeList(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 Uri tree = Uri.parse(call.getString("uri"));
                 String path = call.getString("path", "/");
@@ -732,12 +742,12 @@ public class LessnPlugin extends Plugin {
                 r.put("items", items);
                 call.resolve(r);
             } catch (Exception e) { call.reject(e.getMessage() == null ? "Cannot read folder" : e.getMessage()); }
-        }).start();
+        });
     }
 
     @PluginMethod
     public void treeRead(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 Uri tree = Uri.parse(call.getString("uri"));
                 String path = call.getString("path");
@@ -758,12 +768,12 @@ public class LessnPlugin extends Plugin {
                 r.put("mime", guessMime(name, getContext().getContentResolver().getType(doc)));
                 call.resolve(r);
             } catch (Exception e) { call.reject(e.getMessage() == null ? "Cannot read file" : e.getMessage()); }
-        }).start();
+        });
     }
 
     @PluginMethod
     public void treeWrite(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 Uri tree = Uri.parse(call.getString("uri"));
                 String parentId = resolveDoc(tree, call.getString("path", "/"));
@@ -776,12 +786,12 @@ public class LessnPlugin extends Plugin {
                 }
                 call.resolve();
             } catch (Exception e) { call.reject(e.getMessage() == null ? "Cannot write file" : e.getMessage()); }
-        }).start();
+        });
     }
 
     @PluginMethod
     public void treeDelete(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 Uri tree = Uri.parse(call.getString("uri"));
                 String path = call.getString("path", "/");
@@ -789,19 +799,19 @@ public class LessnPlugin extends Plugin {
                 android.provider.DocumentsContract.deleteDocument(getContext().getContentResolver(), android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, resolveDoc(tree, path)));
                 call.resolve();
             } catch (Exception e) { call.reject(e.getMessage() == null ? "Cannot delete" : e.getMessage()); }
-        }).start();
+        });
     }
 
     @PluginMethod
     public void treeMkdir(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 Uri tree = Uri.parse(call.getString("uri"));
                 Uri parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, resolveDoc(tree, call.getString("path", "/")));
                 android.provider.DocumentsContract.createDocument(getContext().getContentResolver(), parent, android.provider.DocumentsContract.Document.MIME_TYPE_DIR, call.getString("name", "Folder"));
                 call.resolve();
             } catch (Exception e) { call.reject(e.getMessage() == null ? "Cannot create folder" : e.getMessage()); }
-        }).start();
+        });
     }
 
     // ------------------------------------------------------------ OAuth sign-in (e.g. OpenRouter): catch the redirect on localhost
@@ -809,7 +819,7 @@ public class LessnPlugin extends Plugin {
     public void oauthListen(PluginCall call) {
         int port = call.getInt("port", 3000);
         int timeout = call.getInt("timeout", 300000);
-        new Thread(() -> {
+        safe(call, () -> {
             try (java.net.ServerSocket server = new java.net.ServerSocket(port, 4, java.net.InetAddress.getByName("127.0.0.1"))) {
                 server.setSoTimeout(timeout);
                 while (true) {
@@ -840,7 +850,7 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "Sign-in failed" : e.getMessage());
             }
-        }).start();
+        });
     }
 
     // ------------------------------------------------------------ v4: launch targets, background recordings, check-ins, notification health
@@ -1064,7 +1074,7 @@ public class LessnPlugin extends Plugin {
             call.reject("permission");
             return;
         }
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 File dir = new File(getContext().getCacheDir(), "updates");
                 dir.mkdirs();
@@ -1090,7 +1100,7 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "Update failed" : e.getMessage());
             }
-        }).start();
+        });
     }
 
     /** Opens a cached file in another app (PDF viewer, Office, gallery…). */
@@ -1138,7 +1148,7 @@ public class LessnPlugin extends Plugin {
     /** Copies a cached file into Downloads. */
     @PluginMethod
     public void saveFile(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try {
                 File f = safeAnyFile(call.getString("path"));
                 String name = call.getString("name", f.getName());
@@ -1162,13 +1172,13 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage());
             }
-        }).start();
+        });
     }
 
     /** Renders one PDF page to a PNG (in-app PDF viewer). */
     @PluginMethod
     public void pdfPage(PluginCall call) {
-        new Thread(() -> {
+        safe(call, () -> {
             try (android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(safeAnyFile(call.getString("path")), android.os.ParcelFileDescriptor.MODE_READ_ONLY);
                  android.graphics.pdf.PdfRenderer pdf = new android.graphics.pdf.PdfRenderer(fd)) {
                 int count = pdf.getPageCount();
@@ -1192,7 +1202,7 @@ public class LessnPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "Cannot read PDF" : e.getMessage());
             }
-        }).start();
+        });
     }
 
     /** Writes base64 data into the cache (e.g. AI answers saved as files, captured photos). */

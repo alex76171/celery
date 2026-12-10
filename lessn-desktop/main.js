@@ -13,6 +13,10 @@ const { Hub } = require('./hub');
 const VERSION = require('./package.json').version;
 app.setAppUserModelId('app.lessn.desktop');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+// an error in the background (hub, network, files) is written to a log instead of showing a crash dialog
+const crashLog = (kind, e) => { try { fs.appendFileSync(path.join(app.getPath('userData'), 'errors.log'), `${new Date().toISOString()} ${kind} ${(e && e.stack) || e}\n`); } catch { /* ignore */ } };
+process.on('uncaughtException', (e) => crashLog('uncaught', e));
+process.on('unhandledRejection', (e) => crashLog('rejection', e));
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
@@ -118,6 +122,12 @@ function createWindow(show = true) {
   win.webContents.session.setDisplayMediaRequestHandler((_req, cb) => {
     require('electron').desktopCapturer.getSources({ types: ['screen'] }).then((src) => cb(src[0] ? { video: src[0], audio: process.platform === 'win32' ? 'loopback' : undefined } : {})).catch(() => cb({}));
   });
+  // the page crashed or ran out of memory: load it again instead of leaving a blank window
+  win.webContents.on('render-process-gone', (_e, d) => {
+    crashLog('renderer', d && d.reason);
+    if (d && d.reason !== 'clean-exit' && win && !win.isDestroyed()) setTimeout(() => { try { win.loadURL('app://lessn/index.html'); } catch { /* ignore */ } }, 800);
+  });
+  win.on('unresponsive', () => crashLog('unresponsive', 'window'));
   win.webContents.on('before-input-event', (_e, input) => { if (input.type === 'keyDown' && input.key === 'F12' && input.control && input.shift) win.webContents.toggleDevTools(); });
 }
 function showWindow() { if (!win) createWindow(); win.show(); if (win.isMinimized()) win.restore(); win.focus(); }

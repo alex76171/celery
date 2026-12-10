@@ -3,6 +3,18 @@ export const LANGS = { en: 'English', de: 'Deutsch', tr: 'Türkçe', fr: 'Franç
 
 export const DICT = {
  "de": {
+  "This screen could not be shown": "Dieser Bildschirm konnte nicht angezeigt werden",
+  "Something went wrong. Your data is safe.": "Etwas ist schiefgelaufen. Deine Daten sind sicher.",
+  "Back to Home": "Zurück zu Home",
+  "Reload": "Neu laden",
+  "Something went wrong. Please try again.": "Etwas ist schiefgelaufen. Bitte versuch es nochmal.",
+  "Lessn could not start. Your logins and your own entries are safe.": "Lessn konnte nicht starten. Deine Anmeldungen und eigenen Einträge sind sicher.",
+  "Reset the look and try again": "Aussehen zurücksetzen und nochmal versuchen",
+  "Error log": "Fehlerprotokoll",
+  "If Lessn misbehaves, copy this and send it along with what you did.": "Wenn Lessn Probleme macht, kopiere das und schick es mit, zusammen mit dem, was du gemacht hast.",
+  "No errors": "Keine Fehler",
+  "Could not copy": "Kopieren fehlgeschlagen",
+  "{n} entries": "{n} Einträge",
   "Light": "Hell",
   "Dark": "Dunkel",
   "Sunset & Ocean": "Sonnenuntergang & Ozean",

@@ -7,7 +7,14 @@ function read(name, fallback) {
   catch { return fallback; }
 }
 function write(name, value) {
-  try { localStorage.setItem(KEY + name, JSON.stringify(value)); } catch { /* storage full or blocked */ }
+  const v = JSON.stringify(value);
+  try { localStorage.setItem(KEY + name, v); } catch {
+    // storage full: saved timetable caches can be loaded again, so drop them and try once more
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith(`${KEY}cache:`) && k !== KEY + name).forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem(KEY + name, v);
+    } catch { /* still full or blocked */ }
+  }
 }
 function remove(name) { try { localStorage.removeItem(KEY + name); } catch { /* ignore */ } }
 

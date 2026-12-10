@@ -45,7 +45,7 @@ public class WidgetData {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         for (Class<?> k : new Class<?>[] { TodayWidget.class, NextWidget.class, HomeworkWidget.class }) {
             int[] ids = m.getAppWidgetIds(new ComponentName(c, k));
-            if (ids.length > 0) update(c, m, ids, k);
+            try { if (ids.length > 0) update(c, m, ids, k); } catch (Throwable e) { android.util.Log.w("Lessn", "widget", e); }
         }
     }
 
@@ -55,12 +55,14 @@ public class WidgetData {
             RemoteViews v;
             Bundle o = m.getAppWidgetOptions(id);
             int h = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
-            if (kind == TodayWidget.class) v = today(c, d, h);
-            else if (kind == NextWidget.class) v = next(c, d);
-            else v = homework(c, d, h);
-            m.updateAppWidget(id, v);
+            try {
+                if (kind == TodayWidget.class) v = today(c, d, h);
+                else if (kind == NextWidget.class) v = next(c, d);
+                else v = homework(c, d, h);
+                m.updateAppWidget(id, v);
+            } catch (Throwable e) { android.util.Log.w("Lessn", "widget " + id, e); }
         }
-        scheduleNextTick(c, d);
+        try { scheduleNextTick(c, d); } catch (Throwable e) { android.util.Log.w("Lessn", "widget tick", e); }
     }
 
     // ------------------------------------------------------------ helpers

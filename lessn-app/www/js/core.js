@@ -5,7 +5,7 @@ import { pad, toUntisDate, fromUntisDate } from './api.js';
 import { store } from './store.js';
 
 export { pad, toUntisDate, fromUntisDate, store };
-export const VERSION = '5.5.0';
+export const VERSION = '5.5.1';
 
 // ---------------------------------------------------------------- basics
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -520,12 +520,30 @@ export function toggle(key, label, sub = '', act = 'toggle') {
 }
 export const badge = (b) => `<span class="badge ${b.cls}">${icon(b.icon)}${esc(b.text)}</span>`;
 
+// ---------------------------------------------------------------- calm re-renders
+/** After a screen was redrawn with the same content (refresh, clock tick, new data), its entrance animations
+ *  must not start again: animations continue where they were (elapsed ms since they began) or are finished. */
+export function settleAnims(el, elapsed = Infinity) {
+  if (!el || !el.getAnimations) return;
+  let list;
+  try { list = el.getAnimations({ subtree: true }); } catch { return; }
+  for (const a of list) {
+    try {
+      const tm = a.effect?.getComputedTiming?.();
+      if (!tm || tm.iterations === Infinity || !Number.isFinite(tm.endTime)) continue;
+      if (elapsed >= tm.endTime) a.finish(); else a.currentTime = elapsed;
+    } catch { /* ignore */ }
+  }
+}
+
 // ---------------------------------------------------------------- sheets
 export let sheetState = null;
 export function openSheet(build, { full = false, onClose } = {}) {
   closeSheet(true);
   const root = $('#sheet-root');
   root.innerHTML = `<div class="scrim" data-act="close-sheet"></div><div class="sheet ${full ? 'full' : ''}"><div class="grab"></div><div class="sheet-body"></div></div>`;
+  const openedAt = performance.now();
+  let first = true;
   sheetState = {
     build, onClose,
     rerender() {
@@ -534,6 +552,8 @@ export function openSheet(build, { full = false, onClose } = {}) {
       const st = body.scrollTop;
       body.innerHTML = build();
       body.scrollTop = st;
+      if (!first) settleAnims(body, performance.now() - openedAt);
+      first = false;
     },
   };
   sheetState.rerender();

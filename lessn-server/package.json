@@ -1,6 +1,6 @@
 {
   "name": "lessn-server",
-  "version": "5.5.0",
+  "version": "5.5.1",
   "description": "The online part of Lessn: accounts, sync, class sharing, messenger with calls, design gallery, app updates, website, web app and admin panel.",
   "license": "MIT",
   "private": true,

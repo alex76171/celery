@@ -27,6 +27,10 @@ public class EventReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context ctx, Intent intent) {
+        try { receive(ctx, intent); } catch (Throwable e) { android.util.Log.w("Lessn", "receiver", e); }
+    }
+
+    private void receive(Context ctx, Intent intent) {
         String action = intent.getAction();
         if (action == null) return;
         if (ACTION_YES.equals(action) || ACTION_NO.equals(action)) {

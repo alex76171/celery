@@ -8,7 +8,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
 import androidx.core.content.ContextCompat;
+import android.annotation.SuppressLint;
+import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private Intent pendingArm = null;
@@ -20,6 +25,20 @@ public class MainActivity extends BridgeActivity {
         getWindow().getDecorView().setHapticFeedbackEnabled(false);
         if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().setHapticFeedbackEnabled(false);
         keepTarget(getIntent());
+        // If Android ends the page's renderer (low memory after big photos, GeoGebra, calls …), Capacitor would let the
+        // whole app be killed. Instead, throw the dead page away and open Lessn again.
+        if (getBridge() != null) getBridge().addWebViewListener(new WebViewListener() {
+            @SuppressLint("NewApi")
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                try {
+                    if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+                    view.destroy();
+                } catch (Throwable ignored) { }
+                new Handler(Looper.getMainLooper()).post(() -> { try { recreate(); } catch (Throwable e) { finish(); } });
+                return true;
+            }
+        });
     }
 
     @Override

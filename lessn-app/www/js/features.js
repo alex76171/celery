@@ -59,6 +59,24 @@ export function meInfo() {
     sub: me ? [`@${me.username}`, me.class, me.school].filter(Boolean).join(' · ') : t('Lessn account: backup, chats, class sharing'),
   };
 }
+const errList = () => { try { return JSON.parse(localStorage.getItem('lessn:errors') || '[]'); } catch { return []; } };
+const errCount = () => errList().length;
+/** What went wrong lately (to copy and send when reporting a problem). */
+export function openErrorLog() {
+  openSheet(() => {
+    const list = errList();
+    return `<h2 class="sheet-title">${icon('circle-alert')}${esc(t('Error log'))}</h2>
+      <p class="hint">${esc(t('If Lessn misbehaves, copy this and send it along with what you did.'))}</p>
+      ${list.length ? `<div class="card">${list.map((e) => `<div class="row static"><span class="row-text"><b>${esc(new Date(e.t).toLocaleString())} · ${esc(e.view || '')}</b><small style="white-space:pre-wrap;word-break:break-word">${esc(e.m)}</small></span></div>`).join('')}</div>
+      <button class="btn" data-act="err-copy">${icon('copy')}${esc(t('Copy'))}</button> <button class="btn ghost" data-act="err-clear">${icon('trash-2')}${esc(t('Clear'))}</button>` : `<p class="hint">${esc(t('No errors'))}</p>`}`;
+  });
+}
+export function errorLogAction(act) {
+  if (act === 'err-log') { closeSheet(true); openErrorLog(); return true; }
+  if (act === 'err-copy') { const txt = `Lessn ${VERSION}\n${errList().map((e) => `${new Date(e.t).toISOString()} [${e.view}] ${e.m}`).join('\n\n')}`; navigator.clipboard?.writeText(txt).then(() => toast(t('Copied')), () => toast(t('Could not copy'), 'err')); return true; }
+  if (act === 'err-clear') { localStorage.removeItem('lessn:errors'); rerenderSheet(); return true; }
+  return false;
+}
 /** The five settings groups (everything is still there, just not all at once). */
 export function openSettingsGroup(g) {
   const s = S.settings;
@@ -77,7 +95,7 @@ export function openSettingsGroup(g) {
     data: () => `${title('database', t('Data & updates'))}
       <div class="card"><div class="row static"><span class="row-ic">${icon('download')}</span><span class="row-text"><b>${esc(t('{n} weeks saved for offline use', { n: off.weeks }))}</b><small>${off.at ? esc(t('Updated {d}', { d: `${relDay(new Date(off.at))}` })) : ''}</small></span></div>
         ${row('refresh-all', 'refresh-cw', t('Refresh everything'))}${row('clear-cache', 'trash-2', t('Clear offline data'))}</div>
-      <div class="card">${serverUrl() ? `<div class="row static"><span class="row-ic">${icon('server')}</span><span class="row-text"><b>${esc(t('Lessn server'))}</b><small>${esc(srvOn() ? t('Connected') : t('Offline'))}</small></span></div>` : ''}${serverUrl() && platform() !== 'web' ? row('srv-check-update', 'download', t('Check for updates'), `Lessn ${VERSION}`) : ''}</div>`,
+      <div class="card">${serverUrl() ? `<div class="row static"><span class="row-ic">${icon('server')}</span><span class="row-text"><b>${esc(t('Lessn server'))}</b><small>${esc(srvOn() ? t('Connected') : t('Offline'))}</small></span></div>` : ''}${serverUrl() && platform() !== 'web' ? row('srv-check-update', 'download', t('Check for updates'), `Lessn ${VERSION}`) : ''}${row('err-log', 'circle-alert', t('Error log'), errCount() ? t('{n} entries', { n: errCount() }) : t('No errors'))}</div>`,
   };
   if (g === 'notify') { closeSheet(true); openNotifSettings(); return; }
   if (!body[g]) return;

@@ -14,6 +14,10 @@ public class ChatActionReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context c, Intent i) {
+        try { receive(c, i); } catch (Throwable e) { android.util.Log.w("Lessn", "receiver", e); }
+    }
+
+    private void receive(Context c, Intent i) {
         final String conv = i.getStringExtra("conv");
         if (conv == null) return;
         final PendingResult pr = goAsync();

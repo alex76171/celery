@@ -2,7 +2,7 @@
 import './sync.js';
 import {
   S, t, $, $$, esc, icon, fmt, relDay, schoolDay, weekNumber, sameDay, startOfDay, addDays, mondayOf, toUntisDate, fromUntisDate, pad,
-  store, applyTheme, syncBars, subjLabel, ddHandlers, uiConfirm, uiPrompt, closeMenu, closeDialog, toast, plugin, safe, closeSheet, sheetState, rerenderSheet, bindLongPress, bindRipple,
+  store, applyTheme, syncBars, subjLabel, ddHandlers, uiConfirm, uiPrompt, closeMenu, closeDialog, toast, plugin, safe, closeSheet, sheetState, rerenderSheet, bindLongPress, bindRipple, settleAnims,
 } from './core.js';
 import { Untis } from './api.js';
 import { native } from './native.js';
@@ -146,6 +146,7 @@ function moveIndicator(active) {
 }
 
 let lastView = null;
+let animAt = -1e9;
 export function render() {
   if (!S.api || !$('#content')) return;
   S.index = {};
@@ -160,10 +161,27 @@ export function render() {
     customize: CZ.viewCustomize, msgs: MSG.viewMsgs, 'msg-room': MSG.viewRoom, apps: APPS.viewApps,
   };
   if ((S.view === 'is-room' || S.view === 'ai-chat' || S.view === 'msg-room') && lastView === S.view && !S.anim) { if (S.view === 'msg-room') MSG.refreshRoom(); updateHeader(); return; }
-  content.innerHTML = views[S.view]();
-  const anim = S.anim && S.settings.animations ? `anim anim-${S.anim}` : '';
-  content.className = '';
-  if (anim) { void content.offsetWidth; content.className = anim; }
+  const animated = !!(S.anim && S.settings.animations);
+  const wasClass = content.className;
+  let html;
+  try { html = (views[S.view] || views.today)(); } catch (e) {
+    // one broken screen must not take the whole app down
+    console.error('render', S.view, e);
+    reportError(e);
+    html = `<div class="pad"><div class="empty-hero">${icon('triangle-alert')}<h3>${esc(t('This screen could not be shown'))}</h3><p>${esc(t('Something went wrong. Your data is safe.'))}</p>
+      <button class="btn" data-act="tab" data-view="${esc(A.userTabs()[0])}">${icon('house')}${esc(t('Back to Home'))}</button> <button class="btn ghost" data-act="app-reload">${icon('refresh-cw')}${esc(t('Reload'))}</button></div></div>`;
+  }
+  content.innerHTML = html;
+  if (animated) {
+    content.className = '';
+    void content.offsetWidth;
+    content.className = `anim anim-${S.anim}`;
+    animAt = performance.now();
+  } else {
+    // same screen again (refresh, clock, new data) or the first screen after opening the app: nothing flies in again
+    content.className = same ? wasClass : '';
+    settleAnims(content, same ? performance.now() - animAt : Infinity);
+  }
   S.anim = null;
   main.scrollTop = keep;
   lastView = S.view;
@@ -294,6 +312,9 @@ async function importSettings() {
 }
 
 function onClick(e) {
+  try { onClickInner(e); } catch (err) { console.error('click', err); reportError(err); toast(t('Something went wrong. Please try again.'), 'err'); }
+}
+function onClickInner(e) {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const d = el.dataset;
@@ -306,6 +327,8 @@ function onClick(e) {
   if ((d.act.startsWith('cls-') || ['hw-share', 'hw-unshare', 'ev-share'].includes(d.act)) && CH.classAction(d.act, d)) return;
   if (d.act.startsWith('wg-') && WG.widgetAction(d.act, d)) return;
   if (d.act === 'quick-add') { HOME.openQuickAdd(); return; }
+  if (d.act === 'app-reload') { location.reload(); return; }
+  if (d.act.startsWith('err-') && F.errorLogAction(d.act)) return;
   if (d.act === 'me') { closeSheet(true); SRV.openAccount(); return; }
   if (d.act === 'set-group') { F.openSettingsGroup(d.g); return; }
   if (d.act === 'cz-open') { closeSheet(true); setView('customize', 'left'); return; }
@@ -644,7 +667,7 @@ export function startApp(api) {
   S.api = api || new Untis(S.account);
   if (!api) Object.assign(S.api, { personType: S.account.personType, personId: S.account.personId, klasseId: S.account.klasseId });
   S.view = isRoot(S.settings.startView) ? S.settings.startView : A.userTabs()[0];
-  S.anim = 'fade';
+  S.anim = null; // opening (or reloading) the app shows the screen at once, without the entrance animation
   renderShell();
   render();
   refresh();
@@ -669,6 +692,46 @@ export function startApp(api) {
     }, 1000),
   ];
   window.addEventListener('resize', () => updateHeader());
+}
+
+// ------------------------------------------------------------ errors: logged (Menu → Data → Error log), never fatal
+function reportError(e) {
+  try {
+    const list = JSON.parse(localStorage.getItem('lessn:errors') || '[]');
+    list.unshift({ t: Date.now(), view: S.view, m: String((e && (e.stack || e.message)) || e).slice(0, 700) });
+    localStorage.setItem('lessn:errors', JSON.stringify(list.slice(0, 25)));
+  } catch { /* storage full */ }
+}
+window.addEventListener('error', (e) => reportError(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => { reportError(e.reason); e.preventDefault(); });
+
+/** Lessn could not start: offer a reload, and a repair that drops saved caches (never logins or own data). */
+function startFailed(err) {
+  console.error('start', err);
+  reportError(err);
+  const n = Number(sessionStorage.getItem('lessn:startFails') || 0) + 1;
+  try { sessionStorage.setItem('lessn:startFails', String(n)); } catch { /* ignore */ }
+  if (n === 1) {
+    // first time: the cache is the usual cause, so repair silently and try once more
+    Object.keys(localStorage).filter((k) => k.startsWith('lessn:cache:')).forEach((k) => localStorage.removeItem(k));
+    location.reload();
+    return;
+  }
+  document.body.innerHTML = `<div style="min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,sans-serif;text-align:center">
+    <div><h2 style="margin:0 0 8px">Lessn</h2><p style="opacity:.7;margin:0 0 18px">${esc(t('Lessn could not start. Your logins and your own entries are safe.'))}</p>
+    <button id="x-reload" style="padding:12px 20px;border-radius:12px;border:0;background:#6d4aff;color:#fff;font-weight:700;margin:4px">${esc(t('Try again'))}</button>
+    <button id="x-repair" style="padding:12px 20px;border-radius:12px;border:1px solid #8884;background:none;color:inherit;font-weight:700;margin:4px">${esc(t('Reset the look and try again'))}</button></div></div>`;
+  document.getElementById('x-reload').onclick = () => location.reload();
+  document.getElementById('x-repair').onclick = () => {
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith('lessn:cache:')).forEach((k) => localStorage.removeItem(k));
+      const st = JSON.parse(localStorage.getItem('lessn:settings') || '{}');
+      ['theme', 'mode', 'font', 'accent', 'tabs', 'startView', 'homeBlocks', 'menuLayout', 'tabLayouts'].forEach((k) => delete st[k]);
+      localStorage.setItem('lessn:settings', JSON.stringify(st));
+    } catch { /* ignore */ }
+    sessionStorage.removeItem('lessn:startFails');
+    location.reload();
+  };
 }
 
 function boot() {
@@ -725,8 +788,9 @@ function boot() {
     if (S.view !== A.userTabs()[0]) { setView(A.userTabs()[0], 'right'); return; }
     safe(plugin('App').exitApp());
   });
-  if (S.account) startApp();
-  else {
+  if (S.account) {
+    try { startApp(); setTimeout(() => sessionStorage.removeItem('lessn:startFails'), 8000); } catch (e) { startFailed(e); }
+  } else {
     bindLogin(); renderLogin();
     if (isDesktop()) { startLink(); phoneSignInCard(); }
   }
@@ -747,7 +811,7 @@ async function phoneSignInCard() {
   setInterval(draw, 15000);
 }
 
-boot();
+try { boot(); } catch (e) { startFailed(e); }
 
 /** Things to do once after start: notification targets, permission, background change checks, calendars. */
 async function startupExtras() {
