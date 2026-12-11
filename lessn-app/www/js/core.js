@@ -2,7 +2,7 @@
 import { ICONS } from './icons.js';
 import { DICT } from './i18n.js';
 import { pad, toUntisDate, fromUntisDate } from './api.js';
-import { store } from './store.js';
+import { store, DEFAULTS } from './store.js';
 
 export { pad, toUntisDate, fromUntisDate, store };
 export const VERSION = '5.5.1';
@@ -172,11 +172,11 @@ export const THEMES = STYLES.map(([id, name]) => [id, name]);
 export function normalizeTheme(o) {
   const th = o.theme;
   if (STYLES.some((x) => x[0] === th)) return o;
-  if (!th || th === 'auto' || th === 'system') return { ...o, theme: 'lessn', mode: o.mode || 'auto' };
+  if (!th || th === 'auto' || th === 'system') return { ...o, theme: DEFAULTS.theme, mode: o.mode || 'auto' };
   if (th === 'amoled') return { ...o, theme: 'material', mode: 'midnight' };
   if (th === 'light' || th === 'dark') return { ...o, theme: 'material', mode: th };
   const st = STYLES.find((x) => x[2] === th || x[3] === th);
-  if (!st) return { ...o, theme: 'lessn', mode: o.mode || 'auto' };
+  if (!st) return { ...o, theme: DEFAULTS.theme, mode: o.mode || 'auto' };
   return { ...o, theme: st[0], mode: o.mode && o.mode !== 'auto' ? o.mode : (st[2] === th ? 'light' : 'dark') };
 }
 export const isMidnight = () => S.settings.mode === 'midnight';

@@ -18,6 +18,13 @@ function write(name, value) {
 }
 function remove(name) { try { localStorage.removeItem(KEY + name); } catch { /* ignore */ } }
 
+/** iPhone / iPad (the iOS app, or Safari and the home screen web app; iPads also say "Macintosh" but have touch). */
+export const isAppleMobile = () => {
+  try {
+    return window.Capacitor?.getPlatform?.() === 'ios' || /iPhone|iPad|iPod/.test(navigator.userAgent)
+      || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  } catch { return false; }
+};
 export const DEFAULTS = {
   // Visible settings
   tabs: ['today', 'week', 'tasks', 'exams'],
@@ -73,7 +80,7 @@ export const DEFAULTS = {
   msgTheme: 'whatsapp', msgWallpaper: 'doodle', msgBubble: 'tail', msgFont: 'normal', msgEnter: true,
   msgNotify: true, msgInstant: true, msgBanner: true, msgSound: true,
   layout: {}, // per tab: { home: [{id,on}], tasks: {...}, exams: {...}, menu: {...} }
-  theme: 'lessn', // a style from STYLES (core.js)
+  theme: isAppleMobile() ? 'glass' : 'lessn', // a style from STYLES (core.js); iPhones start with Liquid Glass
   mode: 'auto', // auto | light | dark | midnight
   animations: true,
   accent: '#6d4aff',
