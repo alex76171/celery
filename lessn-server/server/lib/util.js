@@ -12,6 +12,7 @@ const P = {
   builds: path.join(ROOT, 'builds'),
   android: path.join(ROOT, 'builds', 'android'),
   windows: path.join(ROOT, 'builds', 'windows'),
+  ios: path.join(ROOT, 'builds', 'ios'),
   server: path.join(ROOT, 'server'),
   // the program's own files (website, web app, admin panel) always come from next to server.js
   web: path.join(__dirname, '..', 'web'),
@@ -73,7 +74,7 @@ const MIME = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8',
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf',
   txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', pdf: 'application/pdf', mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', webm: 'audio/webm', mp4: 'video/mp4', wav: 'audio/wav',
-  apk: 'application/vnd.android.package-archive', exe: 'application/vnd.microsoft.portable-executable', zip: 'application/zip', gui: 'application/json; charset=utf-8',
+  apk: 'application/vnd.android.package-archive', exe: 'application/vnd.microsoft.portable-executable', zip: 'application/zip', ipa: 'application/octet-stream', gui: 'application/json; charset=utf-8',
 };
 const mimeOf = (f) => MIME[String(f).split('.').pop().toLowerCase()] || 'application/octet-stream';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Lessn-Version, X-Lessn-Platform, X-Name', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'X-Lessn-Update' };

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessn for iPhone and iPad</title>
+<meta name="description" content="Put Lessn on your iPhone or iPad: as an app from the home screen, or as an .ipa file.">
+<meta name="theme-color" content="#6d4aff">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/app-icon-180.png">
+<link rel="stylesheet" href="/site.css">
+<style>
+  .ios-wrap { max-width: 760px; margin: 0 auto; padding: 110px 20px 60px; }
+  .ios-steps { list-style: none; padding: 0; margin: 26px 0; display: grid; gap: 12px; counter-reset: s; }
+  .ios-steps li { counter-increment: s; display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 18px; background: var(--card, rgba(255,255,255,.06)); border: 1px solid rgba(127,127,127,.18); line-height: 1.5; }
+  .ios-steps li::before { content: counter(s); flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #6d4aff; color: #fff; font-weight: 800; }
+  .ios-steps svg.i { width: 18px; height: 18px; vertical-align: -3px; }
+  .ios-card { padding: 20px; border-radius: 22px; border: 1px solid rgba(127,127,127,.2); margin: 18px 0; }
+  .ios-card h3 { margin: 0 0 6px; display: flex; gap: 8px; align-items: center; }
+  .share { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: rgba(10,132,255,.15); color: #0a84ff; vertical-align: middle; }
+  .hint { opacity: .72; }
+  #not-safari { display: none; color: #e08a00; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<header class="top" id="top">
+  <a class="brand" href="/"><img src="/icon.svg" alt=""><b>Lessn</b></a>
+  <nav id="nav"><a href="/#download">Download</a><a href="/app" class="btn small"><svg class="i"><use href="/icons.svg#globe"/></svg>Web app</a></nav>
+</header>
+<main class="ios-wrap">
+  <span class="eyebrow"><svg class="i"><use href="/icons.svg#apple"/></svg>iPhone &amp; iPad</span>
+  <h1>Lessn on your iPhone</h1>
+  <p class="lead">Put Lessn on your home screen. It opens full screen like a normal app, keeps your data, works offline and updates itself. No App Store needed.</p>
+  <p id="not-safari">Open this page in Safari to add Lessn to your home screen.</p>
+
+  <ol class="ios-steps">
+    <li><span>Open <b id="host">this website</b>/app in <b>Safari</b>.</span></li>
+    <li><span>Tap the <span class="share"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span> <b>Share</b> button at the bottom (on iPad at the top).</span></li>
+    <li><span>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</span></li>
+    <li><span>Open <b>Lessn</b> from your home screen and sign in with your WebUntis login.</span></li>
+  </ol>
+  <p><a class="btn big" href="/app"><svg class="i"><use href="/icons.svg#arrow-right"/></svg>Open Lessn</a></p>
+
+  <div class="ios-card" id="ipa" hidden>
+    <h3><svg class="i"><use href="/icons.svg#download"/></svg>Lessn as an iPhone app file (.ipa)</h3>
+    <p class="hint">For people who install apps with AltStore, SideStore or Sideloadly (with your own Apple ID). Version <b id="ipa-v"></b>.</p>
+    <p><a class="btn small ghost" id="ipa-link" href="/download/ios"><svg class="i"><use href="/icons.svg#download"/></svg>Download .ipa</a></p>
+  </div>
+
+  <div class="ios-card">
+    <h3><svg class="i"><use href="/icons.svg#circle-alert"/></svg>Good to know</h3>
+    <p class="hint">Timetable, homework, tests, chats, calls, the AI helper, apps and your Lessn account all work on the iPhone. Things only Android allows (home screen widgets, recording lessons with the screen locked, finding your PC in the Wi-Fi) are not available on iPhones.</p>
+  </div>
+</main>
+<script>
+  document.getElementById('host').textContent = location.host;
+  var ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua) && /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)) document.getElementById('not-safari').style.display = 'block';
+  fetch('/api/releases').then(function (r) { return r.json(); }).then(function (r) {
+    var b = r.ios && r.ios[0]; if (!b) return;
+    document.getElementById('ipa').hidden = false;
+    document.getElementById('ipa-v').textContent = b.version;
+    document.getElementById('ipa-link').href = b.url;
+  }).catch(function () {});
+</script>
+</body>
+</html>

@@ -103,7 +103,7 @@ async function route(req, res, url) {
       convs: count('SELECT COUNT(*) AS n FROM convs'), messages: count('SELECT COUNT(*) AS n FROM messages'), calls: M.calls.size,
       gallery: count('SELECT COUNT(*) AS n FROM gallery'), reports: count('SELECT COUNT(*) AS n FROM reports WHERE done = 0'),
       disk: { data: dirSize(P.data), builds: dirSize(P.builds), design: dirSize(P.design), logs: dirSize(P.logs) },
-      builds: { android: U.builds('android')[0] || null, windows: U.builds('windows')[0] || null },
+      builds: { android: U.builds('android')[0] || null, windows: U.builds('windows')[0] || null, ios: U.builds('ios')[0] || null },
       newest: all('SELECT username, name, class_name, school_name, created FROM accounts ORDER BY created DESC LIMIT 8'),
     });
   }
@@ -216,15 +216,15 @@ async function route(req, res, url) {
     return send(res, 200, { ok: true });
   }
   // ------------------------------------------------------------ builds / updates
-  if (p === '/admin/api/builds' && req.method === 'GET') return send(res, 200, { android: U.builds('android'), windows: U.builds('windows'), minVersion: config.get().minVersion });
-  m = /^\/admin\/api\/builds\/(android|windows)$/.exec(p);
+  if (p === '/admin/api/builds' && req.method === 'GET') return send(res, 200, { android: U.builds('android'), windows: U.builds('windows'), ios: U.builds('ios'), minVersion: config.get().minVersion });
+  m = /^\/admin\/api\/builds\/(android|windows|ios)$/.exec(p);
   if (m && req.method === 'PUT') {
     const name = safeName(url.searchParams.get('name'), '');
     const ext = U.PLATFORMS[m[1]].ext;
-    if (!name.toLowerCase().endsWith(ext) || !U.versionOf(name)) throw new HttpError(400, `Name it like ${m[1] === 'android' ? 'Lessn-5.0.0.apk' : 'Lessn-Setup-5.0.0.exe'} (with the version number)`);
+    if (!name.toLowerCase().endsWith(ext) || !U.versionOf(name)) throw new HttpError(400, `Name it like ${{ android: 'Lessn-5.0.0.apk', windows: 'Lessn-Setup-5.0.0.exe', ios: 'Lessn-5.0.0.ipa' }[m[1]]} (with the version number)`);
     const body = await readBody(req, 400 * 1024 * 1024);
     if (body.length < 1024) throw new HttpError(400, 'That file is too small to be an app');
-    if (m[1] === 'android' && body.subarray(0, 2).toString() !== 'PK') throw new HttpError(400, 'That is not an APK file');
+    if ((m[1] === 'android' || m[1] === 'ios') && body.subarray(0, 2).toString() !== 'PK') throw new HttpError(400, m[1] === 'ios' ? 'That is not an IPA file' : 'That is not an APK file');
     if (m[1] === 'windows' && body.subarray(0, 2).toString() !== 'MZ') throw new HttpError(400, 'That is not a Windows .exe file');
     fs.writeFileSync(path.join(U.PLATFORMS[m[1]].dir(), name), body);
     const v = U.versionOf(name);

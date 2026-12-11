@@ -1,12 +1,12 @@
-// App updates: the newest build in builds/android and builds/windows is offered to the apps.
-// Files are named like Lessn-5.0.0.apk / Lessn-Setup-5.0.0.exe; notes and "required" live in builds/<platform>/releases.json.
+// App updates: the newest build in builds/android, builds/windows and builds/ios is offered to the apps.
+// Files are named like Lessn-5.0.0.apk / Lessn-Setup-5.0.0.exe / Lessn-5.0.0.ipa; notes and "required" live in builds/<platform>/releases.json.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const { P, HttpError, send, sendFile, cmpVersion, readJson, writeJson, str } = require('./util');
 const config = require('./config');
 
-const PLATFORMS = { android: { dir: () => P.android, ext: '.apk' }, windows: { dir: () => P.windows, ext: '.exe' } };
+const PLATFORMS = { android: { dir: () => P.android, ext: '.apk' }, windows: { dir: () => P.windows, ext: '.exe' }, ios: { dir: () => P.ios, ext: '.ipa' } };
 const versionOf = (file) => (/(\d+\.\d+\.\d+(?:[.-]\d+)?)/.exec(file) || [])[1] || null;
 
 /** All builds of a platform, newest first. */
@@ -45,7 +45,8 @@ function check(platform, version) {
 function route(req, res, url) {
   const p = url.pathname;
   if (p === '/api/releases') {
-    return send(res, 200, { android: builds('android').map(({ file, version, size, date, notes, url }) => ({ file, version, size, date, notes, url })), windows: builds('windows').map(({ file, version, size, date, notes, url }) => ({ file, version, size, date, notes, url })) });
+    const pub = (pl) => builds(pl).map(({ file, version, size, date, notes, url }) => ({ file, version, size, date, notes, url }));
+    return send(res, 200, { android: pub('android'), windows: pub('windows'), ios: pub('ios') });
   }
   if (p === '/api/updates') {
     if (!config.get().features.updates) return send(res, 200, { update: false });
@@ -53,15 +54,17 @@ function route(req, res, url) {
     if (!PLATFORMS[platform]) return send(res, 200, { update: false });
     return send(res, 200, check(platform, String(url.searchParams.get('version') || req.headers['x-lessn-version'] || '')));
   }
-  const m = /^\/builds\/(android|windows)\/([^/]+)$/.exec(p);
+  const m = /^\/builds\/(android|windows|ios)\/([^/]+)$/.exec(p);
   if (m) {
     const name = decodeURIComponent(m[2]);
     if (!builds(m[1]).some((b) => b.file === name)) throw new HttpError(404, 'Build not found');
     return sendFile(req, res, path.join(PLATFORMS[m[1]].dir(), name), { download: true, cache: 'public, max-age=3600' });
   }
-  const d = /^\/download\/(android|windows)$/.exec(p);
+  const d = /^\/download\/(android|windows|ios)$/.exec(p);
   if (d) {
     const b = builds(d[1])[0];
+    // iPhone without an .ipa on the server: the page that explains how to put the web app on the home screen
+    if (!b && d[1] === 'ios') { res.writeHead(302, { Location: '/iphone' }); res.end(); return undefined; }
     if (!b) throw new HttpError(404, 'No build uploaded yet');
     res.writeHead(302, { Location: b.url }); res.end();
     return undefined;

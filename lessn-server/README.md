@@ -103,16 +103,30 @@ There is **one** Lessn server. Its address is built into every app and users can
 2. Every build writes it into the app (`lessn-app/www/js/config.js`):
    - Android: `cd lessn-app && npm run apk`
    - Windows: `cd lessn-desktop && npm run dist`
+   - iPhone: GitHub → Actions → **iPhone app** → Run workflow (see below)
    - Web app: `cd lessn-web && node build.mjs --server`
    - For one build only: `LESSN_SERVER=http://… npm run apk`
 3. If the server moves, change the address there, rebuild, and publish the new version as an update.
 
 ## Publish an update
 
-- **Admin panel → Updates → Publish a new version.** Choose `Lessn-5.2.0.apk` or `Lessn-Setup-5.2.0.exe` (the version must be in the file name), add what's new, and tick **Required** if old versions should lose the online features until they update.
-- Or copy the file into `builds/android/` / `builds/windows/`. The server picks up the newest version by itself.
+- **Admin panel → Updates → Publish a new version.** Choose `Lessn-5.2.0.apk`, `Lessn-Setup-5.2.0.exe` or `Lessn-5.2.0.ipa` (the version must be in the file name), add what's new, and tick **Required** if old versions should lose the online features until they update.
+- Or copy the file into `builds/android/`, `builds/windows/` or `builds/ios/`. The server picks up the newest version by itself.
 - **Minimum versions** (Admin panel → Updates): apps below them get "Update required". The app keeps working, but the account, messenger, gallery and class features pause until it updates.
 - On Android, **Update** downloads the APK and opens Android's installer (one-time permission "Install unknown apps"; the data stays). On Windows it downloads the installer, starts it and closes Lessn. **Updates must be signed with the same key as the installed app.**
+
+## iPhone and iPad
+
+There are two ways, and the website (`/iphone`, and the iPhone card under Download) explains both:
+
+1. **Home screen app (works right away, no Mac needed).** In Safari, open `https://<your server>/app` → Share → **Add to Home Screen**. Lessn then opens full screen with its own icon, keeps its data, works offline and is always the newest version (it comes straight from the server).
+2. **Real iPhone app (.ipa).** Apple only lets Macs build iPhone apps, so GitHub builds it on one of its Macs:
+   - On github.com, open the repository → **Actions** → **iPhone app** → **Run workflow** (or push a commit with `[ios]` in the message).
+   - After about 10–15 minutes, download **Lessn-<version>-ipa** from the finished run and unzip it.
+   - Upload `Lessn-<version>.ipa` in the admin panel (**Updates**), or copy it into `builds/ios/`. The website then offers it for download and the iPhone app shows "Update available".
+   - The file is unsigned: people install it with **AltStore**, **SideStore** or **Sideloadly**, which sign it with their own Apple ID (with a free Apple ID it has to be refreshed every 7 days; AltStore/SideStore do that by themselves). For the App Store or TestFlight you need a paid Apple Developer account ($99 a year) and a Mac to sign it.
+
+What iPhones can't do (Apple doesn't allow it, or it needs Android's background services): home screen widgets, recording lessons with the screen locked, lesson notifications while Lessn is closed, finding the PC in the Wi-Fi. Everything else (timetable, homework, tests, chats, calls, AI, apps, account) works.
 
 ## Admin panel
 

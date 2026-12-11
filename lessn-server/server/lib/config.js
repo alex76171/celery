@@ -14,7 +14,7 @@ const DEFAULTS = {
   verifyUntis: true,          // accounts are checked with the school's WebUntis (recommended)
   untisHosts: [],             // extra WebUntis hosts besides *.webuntis.com
   features: { accounts: true, sync: true, classes: true, messenger: true, calls: true, gallery: true, updates: true, webapp: true },
-  minVersion: { android: '0.0.0', windows: '0.0.0', web: '0.0.0' }, // older apps lose the online features until they update
+  minVersion: { android: '0.0.0', windows: '0.0.0', ios: '0.0.0', web: '0.0.0' }, // older apps lose the online features until they update
   defaults: {},               // default app settings for new installs (e.g. { "theme": "material-dark", "accent": "#4f6bff" })
   limits: { uploadMb: 25, galleryPerDay: 10, messagesPerMinute: 60, groupSize: 256 },
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }], // add a TURN server for calls behind strict networks

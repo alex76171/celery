@@ -37,11 +37,11 @@ if (phone && matchMedia('(pointer: fine)').matches) {
   // downloads always point at the newest release; the version is shown when one is there
   try {
     const r = await getJson('/api/releases');
-    for (const pl of ['android', 'windows']) {
+    for (const pl of ['android', 'windows', 'ios']) {
       const b = r[pl]?.[0];
-      if (b) $(`#v-${pl}`).textContent = `Version ${b.version} · ${mb(b.size)}`;
+      if (b && $(`#v-${pl}`)) $(`#v-${pl}`).textContent = pl === 'ios' ? `Home screen app · .ipa ${b.version}` : `Version ${b.version} · ${mb(b.size)}`;
     }
-    const rows = [...(r.android || []).map((b) => ({ ...b, pl: 'Android', ic: 'android' })), ...(r.windows || []).map((b) => ({ ...b, pl: 'Windows', ic: 'windows' }))].sort((a, b) => b.date - a.date).slice(0, 12);
+    const rows = [...(r.android || []).map((b) => ({ ...b, pl: 'Android', ic: 'android' })), ...(r.windows || []).map((b) => ({ ...b, pl: 'Windows', ic: 'windows' })), ...(r.ios || []).map((b) => ({ ...b, pl: 'iPhone', ic: 'apple' }))].sort((a, b) => b.date - a.date).slice(0, 12);
     $('#rel').innerHTML = rows.length ? rows.map((b, i) => `<div class="rel-row">
         <div class="rel-v"><b>${esc(b.version)}</b>${i === 0 ? '<em>newest</em>' : ''}<small><svg class="i"><use href="/icons.svg#${b.ic}"/></svg> ${esc(b.pl)} · ${esc(day(b.date))} · ${esc(mb(b.size))}</small></div>
         <p>${b.notes ? esc(b.notes) : '<span class="hint">No notes</span>'}</p>

@@ -9,7 +9,8 @@ import { render } from './app.js';
 
 const APP_VERSION = () => import('./core.js').then((m) => m.VERSION);
 const isDesktop = () => !!window.Capacitor?.isDesktop;
-export const platform = () => (isDesktop() ? 'windows' : hasNative() ? 'android' : 'web');
+export const isIOSApp = () => window.Capacitor?.getPlatform?.() === 'ios';
+export const platform = () => (isDesktop() ? 'windows' : isIOSApp() ? 'ios' : hasNative() ? 'android' : 'web');
 const ACC = 'lessn:srv';                     // device-only: { session, me, key, server }
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
@@ -142,6 +143,10 @@ export async function installUpdate() {
       await native.installUpdate({ url });
       (await sub)?.remove?.();
       toast(t('Tap "Install" to finish the update.'));
+    } else if (platform() === 'ios') {
+      // iPhone apps can't install themselves: the .ipa opens in Safari for AltStore / Sideloadly
+      window.open(url, '_blank');
+      toast(t('Install the new version with the app you used to install Lessn (AltStore, SideStore, Sideloadly).'));
     } else if (platform() === 'windows') {
       window.lessnHubEvents?.push((ev) => { if (ev.type === 'update-progress') prog(ev.data.done, ev.data.total); });
       toast(t('Downloading the update…'));
@@ -219,7 +224,7 @@ async function untisInfo() {
   const token = await S.api.getToken().catch(() => null);
   return { server: String(a.server).replace(/^https?:\/\//, '').replace(/\/.*$/, ''), school: a.school, schoolName: a.schoolName, klasseId: k.id, klasseName: k.name, token: token || '', name: a.username };
 }
-const deviceName = () => (platform() === 'windows' ? 'Windows PC' : platform() === 'android' ? 'Android phone' : 'Browser');
+const deviceName = () => (platform() === 'windows' ? 'Windows PC' : platform() === 'android' ? 'Android phone' : platform() === 'ios' || /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : 'Browser');
 /** A stable id for this device (so the phone finds "its" PC again through the server). */
 export function deviceId() {
   let id = localStorage.getItem('lessn:devId');
@@ -264,7 +269,7 @@ export const onLive = (fn) => { listeners.add(fn); return () => listeners.delete
 let es = null;
 export function startLive() {
   if (es || !signedIn() || !has('messenger') || (document.hidden && !keepLiveHidden())) return;
-  const role = platform() === 'windows' ? 'pc' : platform() === 'android' ? 'phone' : 'web';
+  const role = platform() === 'windows' ? 'pc' : platform() === 'android' || platform() === 'ios' ? 'phone' : 'web';
   const name = deviceName();
   es = new EventSource(`${serverUrl()}/api/events?t=${encodeURIComponent(account().session)}&dev=${encodeURIComponent(deviceId())}&role=${role}&name=${encodeURIComponent(name)}`);
   // (re)connected: anything missed while the app was in the background is loaded again

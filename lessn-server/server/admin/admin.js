@@ -54,7 +54,7 @@ const VIEWS = {
           <p><b>${esc(o.server.name)}</b> · up ${up < 120 ? `${up} min` : `${Math.round(up / 60)} h`} · Node ${esc(o.server.node)} · ${size(o.server.memory)} RAM</p>
           <p class="mut">${esc(o.server.platform)} · ${esc(o.server.host)}<br>Root: <span class="mono">${esc(o.server.root)}</span></p>
           <p>Disk: data ${size(o.disk.data)} · builds ${size(o.disk.builds)} · designs ${size(o.disk.design)} · logs ${size(o.disk.logs)}</p>
-          <p>Android: ${o.builds.android ? `<b>${esc(o.builds.android.version)}</b>` : '<span class="tag warn">no build</span>'} · Windows: ${o.builds.windows ? `<b>${esc(o.builds.windows.version)}</b>` : '<span class="tag warn">no build</span>'}</p>
+          <p>Android: ${o.builds.android ? `<b>${esc(o.builds.android.version)}</b>` : '<span class="tag warn">no build</span>'} · Windows: ${o.builds.windows ? `<b>${esc(o.builds.windows.version)}</b>` : '<span class="tag warn">no build</span>'} · iPhone: ${o.builds.ios ? `<b>${esc(o.builds.ios.version)}</b>` : '<span class="tag">web app</span>'}</p>
         </div>
         <h3>Announcement to all apps</h3><div class="card">
           <textarea id="bc-text" style="min-height:80px" placeholder="e.g. Server maintenance tonight 22:00–22:30"></textarea>
@@ -102,7 +102,7 @@ const VIEWS = {
       <div class="toolbar crumbs"><button data-p="/">${esc(root)}</button>${parts.map((x, i) => `<button data-p="/${esc(parts.slice(0, i + 1).join('/'))}/">${esc(x)}</button>`).join('')}</div>
       <table><tr><th>Name</th><th>Size</th><th>Changed</th><th></th></tr>
       ${r.items.map((f) => `<tr class="click" data-name="${esc(f.name)}" data-dir="${f.dir ? 1 : 0}"><td>${f.dir ? '📁' : '📄'} ${esc(f.name)}</td><td>${f.dir ? '' : size(f.size)}</td><td>${when(f.modified)}</td><td><button class="small danger" data-del="${esc(f.name)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">Empty</td></tr>'}</table>
-      <p class="mut">Structure: data/&lt;school number&gt;/&lt;class&gt;/&lt;student&gt;/ · builds/android|windows · public/design/…</p>`;
+      <p class="mut">Structure: data/&lt;school number&gt;/&lt;class&gt;/&lt;student&gt;/ · builds/android|windows|ios · public/design/…</p>`;
     main.querySelectorAll('[data-root]').forEach((b) => { b.onclick = () => VIEWS.files(main, b.dataset.root, '/'); });
     main.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => VIEWS.files(main, root, b.dataset.p); });
     main.querySelectorAll('tr[data-name]').forEach((tr) => {
@@ -124,25 +124,25 @@ const VIEWS = {
     main.innerHTML = `<h2>Updates</h2>
       <p class="mut">Apps check this server for a newer version. They show a popup with an Update button. "Required": the app keeps working, but online features (account, messenger, gallery, class) stop until it updates.</p>
       <div class="card"><h3 style="margin-top:0">Publish a new version</h3>
-        <div class="two"><div><label>App file (Lessn-5.0.0.apk or Lessn-Setup-5.0.0.exe)</label><input type="file" id="up-file" accept=".apk,.exe"></div>
+        <div class="two"><div><label>App file (Lessn-5.0.0.apk, Lessn-Setup-5.0.0.exe or Lessn-5.0.0.ipa)</label><input type="file" id="up-file" accept=".apk,.exe,.ipa"></div>
         <div><label>What's new</label><input id="up-notes" placeholder="New messenger, faster sync…"></div></div>
         <label class="switch"><input type="checkbox" id="up-req"> Required update</label>
         <button id="up-go">Upload &amp; publish</button> <span id="up-prog" class="mut"></span></div>
-      <h3>Android</h3>${list('android')}<h3>Windows</h3>${list('windows')}
+      <h3>Android</h3>${list('android')}<h3>Windows</h3>${list('windows')}<h3>iPhone / iPad</h3><p class="mut">.ipa files for installing with AltStore, Sideloadly or TestFlight. Without one, the website sends iPhones to the web app (Safari → Share → Add to Home Screen).</p>${list('ios')}
       <h3>Minimum versions</h3><div class="card"><p class="mut">Apps older than this lose the online features until they update.</p>
-        <div class="row"><label>Android</label><input id="min-android" value="${esc(r.minVersion.android)}" style="max-width:140px"><label>Windows</label><input id="min-windows" value="${esc(r.minVersion.windows)}" style="max-width:140px"><label>Web</label><input id="min-web" value="${esc(r.minVersion.web)}" style="max-width:140px"><button id="min-save">Save</button></div></div>`;
+        <div class="row"><label>Android</label><input id="min-android" value="${esc(r.minVersion.android)}" style="max-width:140px"><label>Windows</label><input id="min-windows" value="${esc(r.minVersion.windows)}" style="max-width:140px"><label>iPhone</label><input id="min-ios" value="${esc(r.minVersion.ios || '0.0.0')}" style="max-width:140px"><label>Web</label><input id="min-web" value="${esc(r.minVersion.web)}" style="max-width:140px"><button id="min-save">Save</button></div></div>`;
     $('#up-go').onclick = async () => {
       const f = $('#up-file').files[0];
       if (!f) { toast('Choose a file first', true); return; }
-      const pl = /\.apk$/i.test(f.name) ? 'android' : /\.exe$/i.test(f.name) ? 'windows' : null;
-      if (!pl) { toast('Only .apk or .exe', true); return; }
+      const pl = /\.apk$/i.test(f.name) ? 'android' : /\.exe$/i.test(f.name) ? 'windows' : /\.ipa$/i.test(f.name) ? 'ios' : null;
+      if (!pl) { toast('Only .apk, .exe or .ipa', true); return; }
       $('#up-go').disabled = true; $('#up-prog').textContent = `Uploading ${size(f.size)}…`;
       try { await api(`builds/${pl}?name=${encodeURIComponent(f.name)}&notes=${encodeURIComponent($('#up-notes').value)}&required=${$('#up-req').checked ? 1 : 0}`, { method: 'PUT', raw: f, headers: { 'Content-Type': 'application/octet-stream' } }); toast('Published. Apps will see the update.'); VIEWS.updates(main); } catch (e) { fail(e); $('#up-go').disabled = false; $('#up-prog').textContent = ''; }
     };
     main.querySelectorAll('[data-req]').forEach((c) => { c.onchange = async () => { const [pl, v] = c.dataset.req.split('|'); try { await api(`builds/${pl}`, { method: 'PATCH', body: { version: v, required: c.checked } }); toast('Saved'); } catch (e) { fail(e); } }; });
     main.querySelectorAll('[data-notes]').forEach((b) => { b.onclick = async () => { const [pl, v] = b.dataset.notes.split('|'); const cur = r[pl].find((x) => x.version === v)?.notes || ''; const n = prompt(`What's new in ${v}?`, cur); if (n == null) return; try { await api(`builds/${pl}`, { method: 'PATCH', body: { version: v, notes: n } }); VIEWS.updates(main); } catch (e) { fail(e); } }; });
     main.querySelectorAll('[data-delb]').forEach((b) => { b.onclick = async () => { const [pl, f] = b.dataset.delb.split('|'); if (!confirm(`Delete ${f}?`)) return; try { await api(`builds/${pl}?file=${encodeURIComponent(f)}`, { method: 'DELETE' }); VIEWS.updates(main); } catch (e) { fail(e); } }; });
-    $('#min-save').onclick = async () => { try { await api('config', { method: 'PUT', body: { minVersion: { android: $('#min-android').value.trim() || '0.0.0', windows: $('#min-windows').value.trim() || '0.0.0', web: $('#min-web').value.trim() || '0.0.0' } } }); toast('Saved'); } catch (e) { fail(e); } };
+    $('#min-save').onclick = async () => { try { await api('config', { method: 'PUT', body: { minVersion: { android: $('#min-android').value.trim() || '0.0.0', windows: $('#min-windows').value.trim() || '0.0.0', ios: $('#min-ios').value.trim() || '0.0.0', web: $('#min-web').value.trim() || '0.0.0' } } }); toast('Saved'); } catch (e) { fail(e); } };
   },
 
   async settings(main) {

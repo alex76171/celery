@@ -1,0 +1,51 @@
+# Builds the iPhone app (Lessn-<version>.ipa) on a Mac in GitHub's cloud.
+# Start it on GitHub: Actions → "iPhone app" → Run workflow (or push a commit with [ios] in its message).
+# The .ipa is unsigned: install it with AltStore, SideStore or Sideloadly (they sign it with your Apple ID),
+# and upload it in the server's admin panel (Updates) so iPhones get it from the website.
+name: iPhone app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['lessn-app/**', '.github/workflows/ios.yml']
+jobs:
+  ipa:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: lessn-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: lessn-app/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Copy the app into the Xcode project
+        run: npm run ios
+      - name: Build (unsigned)
+        working-directory: lessn-app/ios/App
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)" || true
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package .ipa
+        working-directory: lessn-app/ios/App
+        run: |
+          V=$(grep -o "VERSION = '[0-9.]*'" ../../www/js/core.js | grep -o "[0-9.]*[0-9]")
+          rm -rf Payload && mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/Lessn.app
+          zip -qry "Lessn-$V.ipa" Payload
+          echo "IPA=lessn-app/ios/App/Lessn-$V.ipa" >> "$GITHUB_ENV"
+          echo "VER=$V" >> "$GITHUB_ENV"
+          ls -la "Lessn-$V.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lessn-${{ env.VER }}-ipa
+          path: ${{ env.IPA }}
+          if-no-files-found: error

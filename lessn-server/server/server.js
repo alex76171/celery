@@ -6,7 +6,7 @@
 //    data/<school number>/<class>/<student>/   everything of a student that the school server can't keep:
 //                                               profile.json, sync/ (app data, customization, encrypted backups), files/
 //    data/<school number>/<class>/class.json   homework and tests shared in the class
-//    builds/android/ , builds/windows/          app versions (Lessn-5.0.0.apk, Lessn-Setup-5.0.0.exe) + releases.json
+//    builds/android/ , builds/windows/ , builds/ios/   app versions (Lessn-5.0.0.apk, Lessn-Setup-5.0.0.exe, Lessn-5.0.0.ipa) + releases.json
 //    server/server.js                           this file;  server/web/ the website + web app;  server/admin/ the admin panel
 //    server/config/  server/db/  server/logs/   settings + admin code, the index database, logs
 //    public/design/  themes/ layouts/ guis/ wallpapers/ icons/ fonts/   the public design gallery
@@ -23,15 +23,15 @@ const os = require('node:os');
 const U = require('./lib/util');
 const { P, L, HttpError, send, sendFile, cmpVersion } = U;
 
-const VERSION = '5.5.1';
+const VERSION = '5.5.2';
 const PORT = Number(process.env.PORT || 8788);
 
 // ------------------------------------------------------------ 1. folders
 function setupFolders() {
   const made = [];
-  const need = [P.data, P.android, P.windows, P.web, path.join(P.web, 'app'), P.admin, P.config, P.db, P.logs, ...U.DESIGN_KINDS.map((k) => path.join(P.design, k))];
+  const need = [P.data, P.android, P.windows, P.ios, P.web, path.join(P.web, 'app'), P.admin, P.config, P.db, P.logs, ...U.DESIGN_KINDS.map((k) => path.join(P.design, k))];
   for (const d of need) if (!fs.existsSync(d)) { U.ensureDir(d); made.push(path.relative(P.root, d) || '.'); }
-  for (const pl of ['android', 'windows']) {
+  for (const pl of ['android', 'windows', 'ios']) {
     const f = path.join(P.builds, pl, 'releases.json');
     if (!fs.existsSync(f)) U.writeJson(f, {});
   }
@@ -61,9 +61,10 @@ gallery.seed();
 const webApp = path.join(P.web, 'app', 'index.html');
 if (!fs.existsSync(path.join(P.web, 'index.html'))) L.warn('web', 'server/web/index.html is missing: the website is empty (copy it from the Lessn download)');
 if (!fs.existsSync(webApp)) L.warn('web', 'server/web/app/index.html is missing: the web app is not available (build it with lessn-web/build.mjs --server)');
-for (const pl of ['android', 'windows']) {
+for (const pl of ['android', 'windows', 'ios']) {
   const b = updates.builds(pl)[0];
   if (b) L.info('builds', `${pl}: newest ${b.version} (${(b.size / 1e6).toFixed(1)} MB)`);
+  else if (pl === 'ios') L.info('builds', 'ios: no .ipa in builds/ios/ (iPhones use the web app from the home screen)');
   else L.warn('builds', `${pl}: no build in builds/${pl}/ yet (apps won't get updates)`);
 }
 L.info('config', `features: ${Object.entries(cfg.features).map(([k, v]) => `${k}${v ? '' : ' OFF'}`).join(', ')} · new accounts ${cfg.registration ? 'open' : 'closed'} · WebUntis check ${cfg.verifyUntis ? 'on' : 'OFF'}`);
@@ -108,14 +109,20 @@ async function handle(req, res) {
   if (p === '/app' || p === '/app/' || p === '/app/index.html') {
     if (!config.get().features.webapp || !fs.existsSync(webApp)) throw new HttpError(404, 'The web app is not available on this server.');
     jarFor(req, res);
-    const html = fs.readFileSync(webApp, 'utf8').replace('<head>', '<head><script>window.__LESSN_PROXY="/proxy";window.__LESSN_SERVER=location.origin</script>');
+    // installable on iPhone / Android from the browser ("Add to Home Screen"): manifest, real icon, offline cache
+    const head = '<head><script>window.__LESSN_PROXY="/proxy";window.__LESSN_SERVER=location.origin</script>'
+      + '<link rel="manifest" href="/app-manifest.json"><link rel="apple-touch-icon" href="/app-icon-180.png">'
+      + '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
+      + '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Lessn">'
+      + '<script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/app-sw.js",{scope:"/app"}).catch(function(){})})</script>';
+    const html = fs.readFileSync(webApp, 'utf8').replace(/<link rel="apple-touch-icon"[^>]*>/g, '').replace(/<meta name="apple-mobile-web-app-capable"[^>]*>/g, '').replace('<head>', head);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(html);
   }
   // ---- website
   const rel = p === '/' ? 'index.html' : decodeURIComponent(p.slice(1));
   const f = U.inside(P.web, rel);
-  if (fs.existsSync(f) && fs.statSync(f).isFile() && !rel.startsWith('app/')) return sendFile(req, res, f, { cache: /\.html$/.test(f) ? 'no-cache' : 'public, max-age=3600' });
+  if (fs.existsSync(f) && fs.statSync(f).isFile() && !rel.startsWith('app/')) return sendFile(req, res, f, { cache: /\.html$|app-sw\.js$|app-manifest\.json$/.test(f) ? 'no-cache' : 'public, max-age=3600' });
   if (fs.existsSync(`${f}.html`)) return sendFile(req, res, `${f}.html`, { cache: 'no-cache' });
   throw new HttpError(404, 'Not found');
 }
