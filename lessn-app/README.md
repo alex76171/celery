@@ -11,6 +11,12 @@ Lessn is an unofficial Android and Windows app for WebUntis. It shows your timet
 
 If the search can't find your school, tap **Enter the server manually** and type the server (e.g. `nessa.webuntis.com`, or paste the full URL) and the school login name (the `school=` value in that URL).
 
+## iPhone and iPad
+
+- **Easiest:** open your Lessn server's `/app` in Safari → Share → **Add to Home Screen**. Full screen, own icon, offline, always up to date.
+- **As a real app (.ipa):** built on GitHub (Actions → "iPhone app"; until this branch is merged into main, push a commit with `[ios]` in its message). Install it with AltStore, SideStore or Sideloadly, and upload it on the server (admin panel → Updates) so others get it too.
+- Build it yourself on a Mac: `npm run ios`, then open `ios/App/App.xcodeproj` in Xcode.
+
 ## What's new in 5.5.1
 
 - Animations only play when you switch screens; refreshing, new data and opening the app no longer replay them.
